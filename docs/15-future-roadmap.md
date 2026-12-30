@@ -1,7 +1,8 @@
 # Future Roadmap
 
-See the [optimization and agent evolution proposal](18-optimization-and-agent-evolution.md)
-for the recommended delivery order, acceptance tests and interview demo. The items below remain a backlog.
+Start with the [implementation plan](19-evolution-implementation-plan.md) and
+[M0 tasks](20-m0-reproducible-baseline.md). The [design notes](18-optimization-and-agent-evolution.md)
+explain the trade-offs and interview demo. The items below remain a backlog.
 
 ## Account And Organization Features
 
@@ -56,7 +57,7 @@ for the recommended delivery order, acceptance tests and interview demo. The ite
 
 ## Operations
 
-- CI/CD.
+- Deployment automation beyond the CI checks planned for M0.
 - Automated vulnerability scanning.
 - Grafana dashboards based on Stage 7 foundational metrics (`zerolink_redirect_requests_total`, `zerolink_analytics_events_total`) and go-zero built-in HTTP/gRPC latency metrics.
 - Alert rules (e.g., redirect error rate, analytics failure rate, rate-limit saturation).

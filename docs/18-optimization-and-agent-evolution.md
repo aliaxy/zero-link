@@ -1,43 +1,36 @@
 # zero-link optimization and agent evolution
 
-**Proposal for review** · Baseline `06603c4` on `main` · One developer
+**Design notes** · Original code review at `06603c4` · One developer
 
-## Goal and first release
+See the [implementation plan](19-evolution-implementation-plan.md) for agreed sequencing and the
+[M0 task list](20-m0-reproducible-baseline.md) for the first milestone. Later design options remain
+open until their milestone review. All numerical targets below are acceptance criteria or proposed
+experiments. No performance measurements have been collected for this plan.
+
+## Goal and agent demo
 
 Make zero-link a credible Go backend project that an agent can use to answer a real question.
 
 > Compare the links for email, the community post and the newsletter over the last seven complete UTC days against the preceding seven. Which gained the most recorded visits? Can we tell why?
 
-The administrator creates one link per channel. An external agent reads aggregate statistics through MCP, reports the absolute and relative changes, identifies missing evidence and cites the link IDs and dates. The demo ends with a denied request to disable a link. A second, optional release adds controlled creation.
+The administrator creates one link per channel. An external agent reads aggregate statistics through MCP, reports the absolute and relative changes, identifies missing evidence and cites the link IDs and dates. The demo ends with a denied request to disable a link. An optional release after the agent demo adds controlled creation.
 
 One recorded redirect is evidence of an HTTP 302. It cannot prove a destination loaded, a human clicked, a purchase occurred or a particular channel caused a change. Use synthetic data for the public demo.
 
-## Delivery order
-
-Estimates are focused engineering days including tests and documentation. They assume a local single-admin installation, available MySQL and Redis, and an existing MCP host. Re-estimate after the first measurements. Numbers below are proposed acceptance criteria, never benchmark results.
-
-| Milestone | Days | Depends on | Deliverable and decision |
-| --- | ---: | --- | --- |
-| M0 · Reproducible baseline | 1–2 | Current checkout | Repeatable tests and a preserved before-run |
-| M1 · Session correctness | 2–3 | M0 | Working admin demo and rotation tests |
-| M2 · Short-code correctness | 3–5 | M0 | Two-instance redirect and archive tests |
-| M3 · Visit accounting | 3–5 | M0, stable link fixtures | Concurrent daily UV, loss accounting and shutdown tests |
-| M4 · Performance evidence | 2–3 | M1–M3 | Paired benchmark, one measured improvement or a documented limit |
-| M5 · Read-only MCP | 3–5 | M1–M4 | Scoped reads and a reproducible tool transcript |
-| M6 · Analysis evaluation | 2–3 | M5 | First interview release with scored reports |
-| M7 · Controlled creation | 4–6 | M6 and a need for writes | Optional second release with replay and approval tests |
-
-Stop after M4 for a backend-only interview (11–18 days). Budget 16–26 days through M6 or 20–32 through M7. M1 and M2 can proceed independently after M0. If time is short, reduce the number of tools and demo scenarios before cutting correctness tests.
-
 ## M0 · Establish the baseline
 
-1. Record revision, machine, Go version, limits, dataset seed, timestamps and dependency versions. Use disposable infrastructure and synthetic URLs. Keep the infra and full Compose stacks separate because they share volume and container names.
-2. Run `make test`, `make web-build` and `docker compose -f deploy/docker-compose.infra.yml config --quiet`. Run `make infra-up`, `make migrate-up` and `make test-e2e` in that order. Verify the integration suite ran. It starts its own API and RPC processes.
-3. Capture failures first. The [temporary test config](../tests/integration/suite_test.go) uses a JWT secret shorter than the [32-character minimum](../services/link-api/internal/config/config.go). Check missing configuration fields against both loaders. Fix fixtures without relaxing validation. The [login helper](../tests/integration/helpers_test.go) still expects `token`. Update the helper to the existing dual-token contract and assert both fields.
-4. Preserve a short M4 run before changing the redirect or analytics code. If fixture fixes are necessary, label the exact revision and delta. Record unexpected failures alongside timings.
-5. Reconcile README, deployment notes, [implementation history](16-implementation-plan.md), HTTP smoke examples and source. Cover Stage 9, Jaeger, worker pool, auth and the two-step archive. Keep the admin SPA startup separate from the backend Compose instructions. Add a small CI check for unit tests and frontend build, then a separate integration job with isolated dependencies.
+At the planning revision, the [integration suite](../tests/integration/suite_test.go) can select development stores.
+[RPC startup](../services/link-rpc/internal/svc/servicecontext.go) loads short codes and starts retention work.
+Isolate both stores before reproducing failures. The expanded M0 scope supersedes the original time estimates.
 
-**Exit evidence** — Clean startup twice, real test counts, a login → create → 302 → stats → disable → 403 transcript, and a saved workload definition. Use HTTP for this transcript until the browser is fixed in M1.
+1. Use fresh MySQL and Redis containers per suite, apply the repository migrations, then run compiled RPC and API processes. Reserve Compose for development and deployment.
+2. Reproduce configuration and [login fixture](../tests/integration/helpers_test.go) failures inside that environment. Keep production validation intact and assert both login tokens.
+3. Exercise one link through two redirects and a disabled response. Verify the destination and observe daily statistics through the HTTP API. Run the suite twice from independent clean starts.
+4. Add GitHub Actions for quality checks, builds and isolated integration tests. Capture Baseline A with one fixed-rate hot-code run and retain the exact revision, configuration and anomalies.
+5. Reconcile operator and test documentation with the measured behavior. Keep browser recovery in M1.
+
+The [M0 exit checklist](20-m0-reproducible-baseline.md#exit-checklist) defines the required evidence.
+Until the isolated runner lands, the current E2E command still relies on external stores.
 
 ## M1 · Restore the browser session flow
 
@@ -88,7 +81,9 @@ Today [resolution](../services/link-rpc/internal/logic/linkservice/resolveshortl
 
 ## M4 · Measure the bottleneck
 
-Start with a repeatable local workload. Use a fixed seed, 10,000 synthetic links, concurrency 1/16/64, 30 seconds of warm-up and three 60-second measurements per selected point. Use one short run for M0 and repeat a matching control for final comparisons. Disable redirect following. Check status **and** Location. Document the [default per-IP limit](../etc/link-api.example.yaml) and run quota tests separately from capacity tests with an isolated benchmark configuration.
+First repeat the [M0 fixed-rate control](20-m0-reproducible-baseline.md#baseline-a-protocol) at the same offered load before and after changes. Separate the cost of correctness fixes from individual optimizations using the [four comparison points](19-evolution-implementation-plan.md#performance-comparisons).
+
+For the additional M4 concurrency sweep, use a fixed seed, 10,000 synthetic links, concurrency 1/16/64, 30 seconds of warm-up and three 60-second measurements per selected point. Report this sweep separately from the fixed-rate run. Disable redirect following. Check status **and** Location. Document the [default per-IP limit](../etc/link-api.example.yaml) and run quota tests separately from capacity tests with an isolated benchmark configuration.
 
 | Workload | Observe | Question |
 | --- | --- | --- |
@@ -100,7 +95,7 @@ Start with a repeatable local workload. Use a fixed seed, 10,000 synthetic links
 
 Use the existing [API metrics](../services/link-api/internal/metrics/metrics.go), [RPC metrics](../services/link-rpc/internal/metrics/metrics.go) and traces. Add missing measurements. A filter hit is not a Redis hit. Remove full destination URLs from logs, avoid link IDs in metric labels and keep high-cardinality detail in redacted traces.
 
-**Exit evidence** — Publish raw runs, a before/after table with spread, one trace and a bottleneck explanation. Repeat after changing one variable. For the chosen steady load require correct destinations, no unexpected errors and no queue drops. Investigate a median p99 regression over 10% at equal offered load. Recheck the same workload with MCP disabled and with concurrent analytics reads in M5. Report overload separately. Set any absolute latency or QPS goal only after the control run.
+**Exit evidence** — Keep raw runs in local or CI artifacts. Publish a sanitized before/after table with spread, one redacted trace and a bottleneck explanation. Repeat after changing one variable. For the chosen steady load require correct destinations, no unexpected errors and no queue drops. Investigate a median p99 regression over 10% at equal offered load. Recheck the same workload with MCP disabled and with concurrent analytics reads in M5. Report overload separately. Set any absolute latency or QPS goal only after the control run.
 
 ## M5 · Ship a read-only MCP adapter
 
@@ -160,6 +155,6 @@ Start with one operation, creating a link for an approved destination. Keep targ
 
 ## Implementation discipline and deferred work
 
-This proposal authorizes no implementation. For each approved slice, start a task branch from main, reproduce the failure, update the relevant English design note, implement the smallest change and attach test evidence. Review migrations, backfills and rollback procedures separately before schema work. Follow [repository rules](../AGENTS.md) for generation and commit approval.
+These notes describe future work. Start each implementation milestone only when requested. For each approved slice, start a task branch from main, reproduce the failure, update the relevant English design note, implement the smallest change and attach test evidence. Review migrations, backfills and rollback procedures separately before schema work. Follow [repository rules](../AGENTS.md) for generation and commit approval.
 
 Defer AIOps until traces can explain the M4 fault cases. Revisit a separate analytics store only if profiling shows sustained database contention. Leave multi-tenancy, remote MCP, autonomous remediation, vector search and a dedicated chat UI outside these releases.
