@@ -25,7 +25,7 @@ Vue 3 + Vite + Element Plus admin SPA for zero-link.
 
 ## Local Development
 
-Install dependencies (requires pnpm from the Nix shell):
+From the repository root, run `devenv shell` for Node.js 22 and pnpm, then install dependencies:
 
 ```bash
 make web-install

@@ -5,6 +5,9 @@
 etc/*.local.yaml
 tests/httpyac/*.private.env.json
 .direnv/
+.devenv/
+devenv.local.nix
+devenv.local.yaml
 .cache/
 
 # Go

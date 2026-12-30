@@ -13,16 +13,22 @@ zero-link is a go-zero-oriented short-link system. Stages 1–8 are complete.
 
 ## Requirements
 
-- Go 1.26 or newer.
-- Node.js 22 and pnpm (included in the Nix development shell).
+- Go 1.26.3 or newer.
+- Node.js 22 and pnpm.
 - Docker with Compose support.
-- Optional: Nix development shell from `flake.nix`.
+- Optional: Nix and devenv 2.x for the pinned development toolchain.
 
-If `go`, `node`, or `pnpm` are not available in your normal shell, enter the Nix development environment first:
+From the repository root, enter the development shell with Go, Node.js, pnpm,
+Buf, httpyac and the MySQL migration CLI:
 
 ```bash
-nix develop
+devenv shell
 ```
+
+With direnv installed, review `.envrc` and run `direnv allow` to load the same
+environment automatically. Use `devenv --profile codegen shell` for goctl and
+protoc, or `devenv --profile rpc shell` for grpcurl and grpcui.
+See [local development](docs/10-local-development.md#development-shell) for details.
 
 ## Local Development
 
@@ -44,7 +50,9 @@ make infra-up
 make migrate-up
 ```
 
-Run backend services:
+After installing frontend dependencies with `make web-install`, run `devenv up`
+to start the RPC, API and Vite processes together. To run them individually,
+start each backend in its own terminal:
 
 ```bash
 make run-rpc

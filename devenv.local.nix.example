@@ -1,0 +1,6 @@
+{ pkgs, ... }:
+
+{
+  # Copy to devenv.local.nix for machine-specific tools. Keep secrets in .env.local.
+  packages = [ pkgs.jq ];
+}

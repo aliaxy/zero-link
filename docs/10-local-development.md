@@ -6,6 +6,50 @@ Local development runs infrastructure in Docker Compose and Go services on the h
 
 This gives fast rebuilds, easy debugger attachment, and predictable MySQL/Redis dependencies.
 
+## Development Shell
+
+Install Nix and devenv 2.x, then run `devenv shell` from the repository root.
+For automatic activation, review `.envrc` and run `direnv allow` after switching
+from the previous shell. Docker and its Compose plugin are host prerequisites.
+Continue using `make infra-up` and `make infra-down` for MySQL and Redis.
+
+| Command | Purpose |
+| --- | --- |
+| `devenv info` | Inspect the resolved toolchain, processes and tasks. |
+| `devenv test` | Check required tools, the MySQL driver, Buf lint and Go unit tests without starting services. |
+| `devenv tasks run zero:check` | Run Go lint and cached Protobuf lint before Go unit tests. |
+| `devenv tasks run zero:build` | Build both Go binaries in `bin/` and the SPA in `web/admin/dist/` after `make web-install`. |
+| `devenv --profile codegen shell` | Add goctl, protoc and both Go plugins. Generation remains manual. |
+| `devenv --profile rpc shell` | Add grpcurl and grpcui for interactive RPC inspection. |
+
+Profiles can be combined with `devenv -P codegen -P rpc shell`. The base shell
+provides gopls and both golangci-lint binaries for editors. The existing
+`.golangci.yml` configures revive and gofumpt inside golangci-lint. The project
+leaves Go module caching to devenv and Go.
+
+### Running all three application processes
+
+Prepare the local files below, then run `make infra-up`, `make migrate-up` and
+`make web-install`. Run `devenv up` instead of starting three separate terminals.
+The RPC health probe uses port 9090. After it succeeds, the API starts and
+reports readiness through `/readyz` on port 8080. The Go processes watch their
+source directories. Vite handles frontend reloads independently. Its HTTP
+probe uses the allocated port, starting at 5173. Run `devenv processes list`
+to see the actual port if 5173 is busy.
+
+Use `devenv up web` for the frontend alone or `devenv up api` for the API with
+its RPC dependency. Stopping these processes leaves Compose volumes and services
+alone. Use `make infra-down` when finished. If you change the API or RPC ports
+in local YAML files, override their probes in `devenv.local.nix` as well.
+
+### Maintaining the environment
+
+`devenv.yaml` pins the nixpkgs revision. Keep `devenv.lock` in version control.
+For a toolchain upgrade, change the revision, run `devenv update` and verify the
+tools again. For optional local packages, copy `devenv.local.nix.example` to
+`devenv.local.nix`. Keep credentials in the ignored local files listed below.
+The Makefile continues to load `.env.local` at runtime.
+
 ## Local Files
 
 - `deploy/docker-compose.infra.yml`: starts MySQL and Redis.
@@ -163,11 +207,3 @@ The Vite dev server proxies two path classes to link-api:
 - `/:code` → forwards short link codes directly; the link-api redirect handler returns 302.
 
 Do not commit `web/admin/.env.local`. The `web/admin/dist/` build output is also ignored by Git.
-
-## Tooling Note
-
-The repository includes a Nix development shell with Go, goctl, protobuf tooling, Node.js, and pnpm. If any of these tools are not available in a normal shell, enter the Nix development environment before running local commands:
-
-```bash
-nix develop
-```

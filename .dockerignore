@@ -17,7 +17,11 @@ web/admin/build/
 etc/*.local.yaml
 
 # Development / docs
+bin/
 .direnv/
+.devenv/
+devenv.local.nix
+devenv.local.yaml
 .claude/
 docs/
 tests/httpyac/

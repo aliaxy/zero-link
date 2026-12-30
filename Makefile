@@ -1,5 +1,6 @@
 GO ?= go
 GO_ENV := GOCACHE=$(CURDIR)/.cache/go-build
+FIND_GO_FILES := find . \( -name .devenv -o -name .direnv -o -name .cache \) -prune -o -name '*.go' -print
 DOCKER_COMPOSE ?= docker compose
 INFRA_COMPOSE := deploy/docker-compose.infra.yml
 COMPOSE_FILE := deploy/docker-compose.yml
@@ -50,14 +51,14 @@ run-rpc:
 	$(GO_ENV) $(GO) run ./services/link-rpc -f etc/link-rpc.local.yaml
 
 test:
-	@if find . -name '*.go' -not -path './.direnv/*' -not -path './.cache/*' | grep -q .; then \
+	@if $(FIND_GO_FILES) | grep -q .; then \
 		$(GO_ENV) $(GO) test ./...; \
 	else \
 		echo "No Go packages yet; skeleton foundation is ready."; \
 	fi
 
 test-integration:
-	@if find . -name '*.go' -not -path './.direnv/*' -not -path './.cache/*' | grep -q .; then \
+	@if $(FIND_GO_FILES) | grep -q .; then \
 		$(GO_ENV) $(GO) test -tags=integration ./...; \
 	else \
 		echo "No Go integration packages yet; skeleton foundation is ready."; \
@@ -70,8 +71,8 @@ lint:
 	GOCACHE=$(CURDIR)/.cache/go-build GOLANGCI_LINT_CACHE=$(CURDIR)/.cache/golangci-lint golangci-lint run ./...
 
 fmt:
-	@if find . -name '*.go' -not -path './.direnv/*' -not -path './.cache/*' | grep -q .; then \
-		gofmt -w $$(find . -name '*.go' -not -path './.direnv/*' -not -path './.cache/*'); \
+	@if $(FIND_GO_FILES) | grep -q .; then \
+		gofmt -w $$($(FIND_GO_FILES)); \
 	else \
 		echo "No Go files to format."; \
 	fi

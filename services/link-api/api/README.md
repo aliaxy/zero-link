@@ -6,6 +6,8 @@ This directory contains the go-zero `.api` source file for `link-api`.
 
 ## Regenerate
 
+With devenv, enter `devenv --profile codegen shell` first.
+
 ```bash
 goctl api go \
   --api services/link-api/api/link.api \
