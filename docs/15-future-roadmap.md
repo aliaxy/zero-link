@@ -1,5 +1,8 @@
 # Future Roadmap
 
+See the [optimization and agent evolution proposal](18-optimization-and-agent-evolution.md)
+for the recommended delivery order, acceptance tests and interview demo. The items below remain a backlog.
+
 ## Account And Organization Features
 
 - Multiple administrators.
