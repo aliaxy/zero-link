@@ -24,13 +24,15 @@ Each event should capture:
 
 ## User-Agent Parsing
 
-The redirect path can store the raw User-Agent and defer parsing to an asynchronous process. This avoids adding CPU-heavy parsing to the critical path.
+The redirect path can store the raw User-Agent and defer parsing to an asynchronous process. This avoids adding
+CPU-heavy parsing to the critical path.
 
 If parsing synchronously in the first implementation, failures must produce `unknown` values and never block redirect.
 
 ## Referer Parsing
 
-Referer should be normalized into a domain for aggregate display. Raw referer may be retained initially, but retention and privacy policy should be revisited before production use.
+Referer should be normalized into a domain for aggregate display. Raw referer may be retained initially, but retention
+and privacy policy should be revisited before production use.
 
 ## IP Privacy
 
@@ -70,7 +72,8 @@ Future stage:
 
 ## Delay Tolerance
 
-Analytics can be delayed by seconds or minutes. The UI should avoid promising real-time precision unless the implementation supports it.
+Analytics can be delayed by seconds or minutes. The UI should avoid promising real-time precision unless the
+implementation supports it.
 
 ## Failure Policy
 

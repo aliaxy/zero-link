@@ -2,9 +2,12 @@
 
 ## Background
 
-zero-link is a short-link system built around go-zero. It should be more than a framework demo: the project needs clear product boundaries, local development support, deployment paths, and enough engineering discipline to evolve safely.
+zero-link is a short-link system built around go-zero. It should be more than a framework demo: the project needs clear
+product boundaries, local development support, deployment paths, and enough engineering discipline to evolve safely.
 
-The first product shape is an administrator-managed short-link platform. Administrators create and manage links, public visitors use short links for redirects, and operators can run the system locally or deploy it later through Docker Compose.
+The first product shape is an administrator-managed short-link platform. Administrators create and manage links, public
+visitors use short links for redirects, and operators can run the system locally or deploy it later through Docker
+Compose.
 
 ## Goals
 

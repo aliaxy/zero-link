@@ -61,15 +61,15 @@ The cost is a Docker requirement for tagged runs, image pulls, and additional Go
 
 Run these checks from the repository root in the devenv shell.
 
-| Command | Local result |
-| --- | --- |
-| `make test` | Passed in 12 packages with tests. No Docker dependency. |
-| `go test -race -count=1 ./...` | All 12 packages with tests passed. |
-| `go test -count=1 -tags=integration ./tests/internal/testenv/...` | All nine tests passed. |
-| `go test -race -shuffle=on -count=1 -tags=integration ./tests/internal/testenv/...` | All nine tests passed in shuffled order. No race reported. |
-| `go test -race -count=2 -tags=integration -run '^TestCancelDuringMigration$' ./tests/internal/testenv/...` | Both cancellation runs passed. |
-| `make lint` and `golangci-lint run --build-tags=integration ./tests/internal/testenv/...` | No issues. |
-| `go build -tags=bench ./tests/internal/testenv/...` and `go mod tidy -diff` | Build passed and module files were current. |
+| Command                                                                                                    | Local result                                               |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `make test`                                                                                                | Passed in 12 packages with tests. No Docker dependency.    |
+| `go test -race -count=1 ./...`                                                                             | All 12 packages with tests passed.                         |
+| `go test -count=1 -tags=integration ./tests/internal/testenv/...`                                          | All nine tests passed.                                     |
+| `go test -race -shuffle=on -count=1 -tags=integration ./tests/internal/testenv/...`                        | All nine tests passed in shuffled order. No race reported. |
+| `go test -race -count=2 -tags=integration -run '^TestCancelDuringMigration$' ./tests/internal/testenv/...` | Both cancellation runs passed.                             |
+| `make lint` and `golangci-lint run --build-tags=integration ./tests/internal/testenv/...`                  | No issues.                                                 |
+| `go build -tags=bench ./tests/internal/testenv/...` and `go mod tidy -diff`                                | Build passed and module files were current.                |
 
 The [store tests](../../tests/internal/testenv/stores_test.go) passed locally with Go 1.26.3
 on macOS arm64, OrbStack, MySQL 8.4.13 and Redis 7.4.12. Both starts applied the repository

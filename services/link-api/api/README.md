@@ -2,7 +2,8 @@
 
 This directory contains the go-zero `.api` source file for `link-api`.
 
-`link.api` defines all HTTP routes, request/response types, and middleware annotations. It is the source of truth for code generation — do not handwrite generated files.
+`link.api` defines all HTTP routes, request/response types, and middleware annotations. It is the source of truth for
+code generation — do not handwrite generated files.
 
 ## Regenerate
 

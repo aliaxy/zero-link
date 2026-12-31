@@ -18,7 +18,8 @@ explicitly asks for that implementation stage.
 - `services/link-rpc/`: go-zero RPC service.
 - `migrations/`: versioned SQL migrations.
 - `tests/httpyac/`: local HTTP smoke requests and example httpyac variables.
-- `tests/integration/`: full-stack integration tests (`//go:build integration`). Services are started as OS subprocesses by `TestMain`.
+- `tests/integration/`: full-stack integration tests (`//go:build integration`). Services are started as OS subprocesses
+  by `TestMain`.
 - `web/admin/`: Vue 3 + Vite + Element Plus admin SPA. Source under `src/`, build output under `dist/` (ignored by Git).
 
 ## Development Rules
@@ -59,8 +60,11 @@ goctl rpc protoc services/link-rpc/proto/link/v1/link.proto \
   -m
 ```
 
-- The `-m` flag enables service grouping: `link.proto` defines 4 services (`HealthService`, `AdminService`, `LinkService`, `AnalyticsService`), and goctl generates separate subdirectories under `internal/logic/`, `internal/server/`, and `client/` for each service.
-- Proto files should use absolute `go_package` values without explicit Go package aliases, such as `github.com/aliaxy/zero-link/services/link-rpc/pb/linkv1`.
+- The `-m` flag enables service grouping: `link.proto` defines 4 services (`HealthService`, `AdminService`,
+  `LinkService`, `AnalyticsService`), and goctl generates separate subdirectories under `internal/logic/`,
+  `internal/server/`, and `client/` for each service.
+- Proto files should use absolute `go_package` values without explicit Go package aliases, such as
+  `github.com/aliaxy/zero-link/services/link-rpc/pb/linkv1`.
 - Accept goctl-generated package names, client directories, and exported client identifiers as the source of truth.
 - Do not introduce a dependency injection framework unless explicitly requested.
 - Keep Docker Compose application service integration for a later stage; local infra is separate.
@@ -75,7 +79,8 @@ make infra-up
 make infra-down
 ```
 
-The local infrastructure Compose file is `deploy/docker-compose.infra.yml`. Do not add application services to it unless requested.
+The local infrastructure Compose file is `deploy/docker-compose.infra.yml`. Do not add application services to it unless
+requested.
 
 ## Verification
 

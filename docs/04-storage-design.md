@@ -87,7 +87,8 @@ Indexes:
 
 Notes:
 
-- No foreign key from `link_id` to `short_link.id`; analytics writes are fire-and-forget and must not fail if a link is deleted.
+- No foreign key from `link_id` to `short_link.id`; analytics writes are fire-and-forget and must not fail if a link is
+  deleted.
 - `ip_hash` is HMAC-SHA256 of the raw IP with a server-side salt stored only in `link-rpc` config.
 - `device` is one of `bot`, `mobile`, `desktop`, `unknown` (detected from User-Agent).
 - `browser`, `os`, `country`, `province`, and `city` are deferred to a later stage.
@@ -113,8 +114,6 @@ Notes:
 - `UpsertPV` uses `INSERT ... ON DUPLICATE KEY UPDATE pv = pv + 1`.
 - `uv` is set to 1 on first insert and not updated on subsequent visits (Stage 5 approximation; true UV counting is deferred).
 - No foreign key from `link_id`; same reason as `visit_event`.
-
-## Consistency Strategy
 
 ## Stage 8 Data Lifecycle Tables
 
@@ -160,20 +159,24 @@ Columns:
 Notes:
 
 - Primary key on `code` provides O(1) lookup.
-- Written during the archival step: after a row is moved from `short_link` to `short_link_archive`, its code is inserted here with `INSERT IGNORE`.
+- Written during the archival step: after a row is moved from `short_link` to `short_link_archive`, its code is inserted
+  here with `INSERT IGNORE`.
 - `CreateShortLink` checks this table for custom codes before allowing creation.
 
 ## Data Retention Policy
 
-The cleanup runner in `services/link-rpc/internal/cleanup/` executes once on startup and then every 24 hours. Retention windows and batch sizes are controlled by `Retention.*` config fields (with zero-value defaults applied in `NewServiceContext`):
+The cleanup runner in `services/link-rpc/internal/cleanup/` executes once on startup and then every 24 hours. Retention
+windows and batch sizes are controlled by `Retention.*` config fields (with zero-value defaults applied in
+`NewServiceContext`):
 
-| Data | Default retention | Cleanup action |
-|------|-------------------|----------------|
-| `visit_event` | 90 days | Batch DELETE by `visited_at` |
-| `short_link` (soft-deleted) | 365 days | INSERT IGNORE to archive → INSERT IGNORE to reserved_code → DELETE |
-| `link_daily_stat` | 730 days | Batch DELETE by `stat_date` |
+| Data                        | Default retention | Cleanup action                                                     |
+| --------------------------- | ----------------- | ------------------------------------------------------------------ |
+| `visit_event`               | 90 days           | Batch DELETE by `visited_at`                                       |
+| `short_link` (soft-deleted) | 365 days          | INSERT IGNORE to archive → INSERT IGNORE to reserved_code → DELETE |
+| `link_daily_stat`           | 730 days          | Batch DELETE by `stat_date`                                        |
 
-Batch deletes use `LIMIT CleanupBatchSize` (default 1000) in a loop to avoid long-running table locks. The archival step is idempotent: crash-restart safety is provided by `INSERT IGNORE` at each step rather than a transaction.
+Batch deletes use `LIMIT CleanupBatchSize` (default 1000) in a loop to avoid long-running table locks. The archival step
+is idempotent: crash-restart safety is provided by `INSERT IGNORE` at each step rather than a transaction.
 
 ## Consistency Strategy
 
@@ -203,7 +206,8 @@ Redirect resolution is deferred until Stage 4. The intended future flow is:
 
 1. `AnalyticsMiddleware` in `link-api` fires a goroutine after every 302 redirect.
 2. The goroutine calls `RecordVisit` RPC with a 3-second timeout context.
-3. `RecordVisit` looks up `link_id` via `FindOneByCode` (Redis-cached), hashes the IP, inserts `visit_event`, then upserts `link_daily_stat`.
+3. `RecordVisit` looks up `link_id` via `FindOneByCode` (Redis-cached), hashes the IP, inserts `visit_event`, then
+   upserts `link_daily_stat`.
 4. `UpsertPV` failure is logged but does not propagate; the redirect is unaffected.
 
 ## Migration Policy
@@ -215,5 +219,7 @@ Redirect resolution is deferred until Stage 4. The intended future flow is:
 - Local development must support recreating a clean schema.
 - Stage 3 should create `admin_user` and `short_link` before any generated models or business logic depend on them.
 - Stage 5 should create `visit_event` and `link_daily_stat` before analytics models or logic depend on them.
-- Local development may seed one default administrator through migration SQL so login can be verified without manual setup.
-- Seeded administrator passwords must be stored as bcrypt hashes; plaintext passwords must not be committed outside documented local examples.
+- Local development may seed one default administrator through migration SQL so login can be verified without manual
+  setup.
+- Seeded administrator passwords must be stored as bcrypt hashes; plaintext passwords must not be committed outside
+  documented local examples.

@@ -12,7 +12,8 @@
 
 Management API JSON error codes (the `code` field in the response envelope):
 
-- `BAD_REQUEST`: request payload could not be parsed (missing required field, type mismatch, malformed JSON). Produced by go-zero's `httpx.Parse` before the RPC call is made.
+- `BAD_REQUEST`: request payload could not be parsed (missing required field, type mismatch, malformed JSON). Produced
+  by go-zero's `httpx.Parse` before the RPC call is made.
 - `INVALID_ARGUMENT`: request passed parsing but contains an invalid value (e.g. malformed URL, invalid short code).
 - `UNAUTHENTICATED`: missing or invalid bearer token, or RPC authentication failure.
 - `PERMISSION_DENIED`: authenticated but not allowed, or disabled public link.
@@ -45,7 +46,10 @@ Redirect API (plain text, no JSON envelope):
 
 ## Parse Error Handling
 
-go-zero's `httpx.Parse` runs before logic and produces plain Go errors (not gRPC status errors) when a required JSON field is absent, the value has the wrong type, or the body is malformed. The management API error handler (`apierror.ErrorHandler`) catches these patterns and returns `BAD_REQUEST 400` so the caller is not presented with a generic `INTERNAL 500`.
+go-zero's `httpx.Parse` runs before logic and produces plain Go errors (not gRPC status errors) when a required JSON
+field is absent, the value has the wrong type, or the body is malformed. The management API error handler
+(`apierror.ErrorHandler`) catches these patterns and returns `BAD_REQUEST 400` so the caller is not presented with a
+generic `INTERNAL 500`.
 
 ## Go Error Handling
 

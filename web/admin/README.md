@@ -16,12 +16,12 @@ Vue 3 + Vite + Element Plus admin SPA for zero-link.
 
 ## Pages
 
-| Route | Description |
-|---|---|
-| `/login` | Administrator sign in |
-| `/links` | Link list with search, filter, create, edit, delete |
-| `/links/:id` | Link detail with edit form and short URL preview |
-| `/links/:id/stats` | Daily PV/UV chart and data table |
+| Route              | Description                                         |
+| ------------------ | --------------------------------------------------- |
+| `/login`           | Administrator sign in                               |
+| `/links`           | Link list with search, filter, create, edit, delete |
+| `/links/:id`       | Link detail with edit form and short URL preview    |
+| `/links/:id/stats` | Daily PV/UV chart and data table                    |
 
 ## Local Development
 
@@ -55,8 +55,8 @@ Output lands in `web/admin/dist/` (ignored by Git).
 
 ## Environment Variables
 
-| Variable | Default | Description |
-|---|---|---|
-| `VITE_API_BASE_URL` | `/api` | Prefix for API calls (Vite proxy strips it) |
-| `VITE_API_TARGET` | `http://127.0.0.1:8080` | link-api address for Vite proxy |
-| `VITE_SHORT_LINK_BASE` | `window.location.origin` | Base URL shown in short link preview |
+| Variable               | Default                  | Description                                 |
+| ---------------------- | ------------------------ | ------------------------------------------- |
+| `VITE_API_BASE_URL`    | `/api`                   | Prefix for API calls (Vite proxy strips it) |
+| `VITE_API_TARGET`      | `http://127.0.0.1:8080`  | link-api address for Vite proxy             |
+| `VITE_SHORT_LINK_BASE` | `window.location.origin` | Base URL shown in short link preview        |

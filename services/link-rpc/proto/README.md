@@ -2,7 +2,8 @@
 
 This directory contains protobuf source files for `link-rpc`.
 
-Proto files live under versioned package directories (`link/v1`) and use absolute `go_package` values without explicit Go package aliases.
+Proto files live under versioned package directories (`link/v1`) and use absolute `go_package` values without explicit
+Go package aliases.
 
 ## Regenerate
 

@@ -2,7 +2,8 @@
 
 ## Product Scope
 
-zero-link is an administrator-operated short-link system. The first release focuses on reliable link creation, fast redirects, basic analytics, and a simple management UI.
+zero-link is an administrator-operated short-link system. The first release focuses on reliable link creation, fast
+redirects, basic analytics, and a simple management UI.
 
 ## Functional Requirements
 

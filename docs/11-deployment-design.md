@@ -39,8 +39,10 @@ Networking:
 - API exposes the public HTTP port.
 - RPC is internal to the Compose network.
 - MySQL and Redis are internal unless local debugging requires exposed ports.
-- Prometheus metrics endpoints (port 9100 for link-api, port 9101 for link-rpc) should be reachable by a Prometheus scraper or remain internal; do not expose them publicly.
-- Structured logs from both services are JSON-formatted (go-zero logx); route to a log aggregator in production deployments.
+- Prometheus metrics endpoints (port 9100 for link-api, port 9101 for link-rpc) should be reachable by a Prometheus
+  scraper or remain internal; do not expose them publicly.
+- Structured logs from both services are JSON-formatted (go-zero logx); route to a log aggregator in production
+  deployments.
 
 ## Configuration Differences
 
@@ -94,7 +96,7 @@ Stage 9 delivers the full Docker Compose stack. The files are:
 
 Startup dependency chain enforced by `depends_on` conditions:
 
-```
+```text
 mysql (healthy) ──┐
                   ├── migrate (completed) ──┐
 redis (healthy) ──┘                        ├── link-rpc (healthy) ── link-api
@@ -103,9 +105,12 @@ redis (healthy) ──┘                        ├── link-rpc (healthy) �
 
 ### Configuration Approach
 
-go-zero's `conf.MustLoad` calls `os.ExpandEnv` on the config file at startup, which expands `${VAR}` references from the container environment. The Compose config files (`etc/link-api.compose.yaml`, `etc/link-rpc.compose.yaml`) are baked into the Docker images using `${VAR}` placeholders.
+go-zero's `conf.MustLoad` calls `os.ExpandEnv` on the config file at startup, which expands `${VAR}` references from the
+container environment. The Compose config files (`etc/link-api.compose.yaml`, `etc/link-rpc.compose.yaml`) are baked
+into the Docker images using `${VAR}` placeholders.
 
-The `docker-compose.yml` `environment:` block resolves defaults with Docker Compose's `${VAR:-default}` syntax before passing values to containers. This cleanly separates default resolution (Compose) from env var expansion (go-zero).
+The `docker-compose.yml` `environment:` block resolves defaults with Docker Compose's `${VAR:-default}` syntax before
+passing values to containers. This cleanly separates default resolution (Compose) from env var expansion (go-zero).
 
 Secrets (`LINK_API_AUTH_SECRET`, `LINK_RPC_IP_SALT`) have no defaults and must be set in `.env`.
 
@@ -121,20 +126,27 @@ curl http://localhost:8080/healthz
 
 ### Port Exposure
 
-Only port 8080 (link-api HTTP) is published to the host. All other ports (9090 gRPC, 9100/9101 metrics, 3306 MySQL, 6379 Redis) remain internal to the Compose network.
+Only port 8080 (link-api HTTP) is published to the host. All other ports (9090 gRPC, 9100/9101 metrics, 3306 MySQL, 6379
+Redis) remain internal to the Compose network.
 
 ### Migration Service
 
-The `migrate` service uses `ghcr.io/golang-migrate/migrate` as a one-shot container. It depends on MySQL being healthy and exits with code 0 on success. `link-rpc` uses `condition: service_completed_successfully` so it only starts after migrations have applied. This requires Docker Compose v2 (already in use).
+The `migrate` service uses `ghcr.io/golang-migrate/migrate` as a one-shot container. It depends on MySQL being healthy
+and exits with code 0 on success. `link-rpc` uses `condition: service_completed_successfully` so it only starts after
+migrations have applied. This requires Docker Compose v2 (already in use).
 
 ### MySQL DSN and Timezone
 
-Compose configs use `loc=UTC` in the MySQL DSN instead of `loc=Local`. This avoids any dependency on host timezone configuration and is consistent across containers.
+Compose configs use `loc=UTC` in the MySQL DSN instead of `loc=Local`. This avoids any dependency on host timezone
+configuration and is consistent across containers.
 
 ### Mutual Exclusivity
 
-`deploy/docker-compose.yml` and `deploy/docker-compose.infra.yml` are mutually exclusive. Both define the same MySQL and Redis container names and volume names. Running both simultaneously is not supported. Use `docker-compose.infra.yml` for local Go process development and `docker-compose.yml` for the full containerised stack.
+`deploy/docker-compose.yml` and `deploy/docker-compose.infra.yml` are mutually exclusive. Both define the same MySQL and
+Redis container names and volume names. Running both simultaneously is not supported. Use `docker-compose.infra.yml` for
+local Go process development and `docker-compose.yml` for the full containerised stack.
 
 ### Admin UI
 
-The Vue 3 admin SPA (`web/admin/`) is out of scope for Stage 9. It continues to be served by the Vite dev server during local development and is not packaged into the Compose stack.
+The Vue 3 admin SPA (`web/admin/`) is out of scope for Stage 9. It continues to be served by the Vite dev server during
+local development and is not packaged into the Compose stack.

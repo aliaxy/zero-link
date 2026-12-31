@@ -15,28 +15,28 @@ session handling unchanged. Do not regenerate services or add migrations.
 Work in the listed order. Check a box after review and verification, adding the merged revision
 and a link to the sanitized evidence. Each row is a separate task branch.
 
-| Done | Task | Depends on | Branch | Deliverable |
-| --- | --- | --- | --- | --- |
-| [ ] | [M0-01](#m0-01-isolate-the-stores) | Existing migrations | `feat/integration-isolation` | [Disposable stores and local verification](adr/0001-isolated-test-stores.md#evidence-and-review) |
-| [ ] | [M0-02](#m0-02-repair-the-integration-runner) | 01 | `fix/integration-contracts` | Working suite against compiled services |
-| [ ] | [M0-03](#m0-03-verify-the-business-flow-and-test-execution) | 02 | `chore/integration-runner` | One-link transcript and test execution checks |
-| [ ] | [M0-04](#m0-04-run-ci-on-github-actions) | 03 | `ci/github-actions` | Verified PR and main checks |
-| [ ] | [M0-05](#m0-05-build-the-benchmark-harness) | 01, 02 | `chore/benchmark` | Versioned k6 workload and collector |
-| [ ] | [M0-06](#m0-06-record-baseline-a) | 05 | `docs/performance-baseline` | Reproducible Baseline A report |
-| [ ] | [M0-07](#m0-07-align-the-project-documentation) | 01–06 | `docs/project-alignment` | Verified contributor and operator instructions |
+| Done | Task                                                        | Depends on          | Branch                       | Deliverable                                                                                      |
+| ---- | ----------------------------------------------------------- | ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| [ ]  | [M0-01](#m0-01-isolate-the-stores)                          | Existing migrations | `feat/integration-isolation` | [Disposable stores and local verification](adr/0001-isolated-test-stores.md#evidence-and-review) |
+| [ ]  | [M0-02](#m0-02-repair-the-integration-runner)               | 01                  | `fix/integration-contracts`  | Working suite against compiled services                                                          |
+| [ ]  | [M0-03](#m0-03-verify-the-business-flow-and-test-execution) | 02                  | `chore/integration-runner`   | One-link transcript and test execution checks                                                    |
+| [ ]  | [M0-04](#m0-04-run-ci-on-github-actions)                    | 03                  | `ci/github-actions`          | Verified PR and main checks                                                                      |
+| [ ]  | [M0-05](#m0-05-build-the-benchmark-harness)                 | 01, 02              | `chore/benchmark`            | Versioned k6 workload and collector                                                              |
+| [ ]  | [M0-06](#m0-06-record-baseline-a)                           | 05                  | `docs/performance-baseline`  | Reproducible Baseline A report                                                                   |
+| [ ]  | [M0-07](#m0-07-align-the-project-documentation)             | 01–06               | `docs/project-alignment`     | Verified contributor and operator instructions                                                   |
 
 ## Starting conditions
 
 These are static findings. Capture observed failures separately when the isolated environment exists.
 
-| Finding at the planning revision | Consequence |
-| --- | --- |
+| Finding at the planning revision                                                                                                                                                                                           | Consequence                                                                                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Makefile](../Makefile) exports local configuration. [TestMain](../tests/integration/suite_test.go) reads external MySQL and Redis settings, defaults to development addresses and hardcodes the MySQL readiness endpoint. | Migration, readiness, cleanup and business queries can reach different stores. [RPC startup](../services/link-rpc/internal/svc/servicecontext.go) begins retention work. Establish ownership before migration or startup. |
-| The suite can return success on `INTEGRATION_SKIP=true`, launches `go run` and can exit during setup before deferred cleanup. | A green job can mean zero tests. Failed setup can leave resources behind. |
-| The temporary JWT secret has 27 characters against the [32-character minimum](../services/link-api/internal/config/config.go). The fixture omits trusted proxies, retention and filter settings. | Exercise both real loaders. Record which omissions fail and which receive defaults. |
-| [Login helper](../tests/integration/helpers_test.go) reads `token`. [LoginData](../services/link-api/internal/types/types.go) exposes two tokens. | Successful login can still fail fixture decoding. |
-| [Redirect](../tests/integration/link_test.go) and [statistics tests](../tests/integration/analytics_test.go) use different links. | Existing tests cannot demonstrate the complete lifecycle of one link. |
-| [devenv tasks](../devenv/tasks.nix) combine builds and run some checks conditionally. | CI needs explicit job boundaries and execution evidence independent of caches. |
+| The suite can return success on `INTEGRATION_SKIP=true`, launches `go run` and can exit during setup before deferred cleanup.                                                                                              | A green job can mean zero tests. Failed setup can leave resources behind.                                                                                                                                                 |
+| The temporary JWT secret has 27 characters against the [32-character minimum](../services/link-api/internal/config/config.go). The fixture omits trusted proxies, retention and filter settings.                           | Exercise both real loaders. Record which omissions fail and which receive defaults.                                                                                                                                       |
+| [Login helper](../tests/integration/helpers_test.go) reads `token`. [LoginData](../services/link-api/internal/types/types.go) exposes two tokens.                                                                          | Successful login can still fail fixture decoding.                                                                                                                                                                         |
+| [Redirect](../tests/integration/link_test.go) and [statistics tests](../tests/integration/analytics_test.go) use different links.                                                                                          | Existing tests cannot demonstrate the complete lifecycle of one link.                                                                                                                                                     |
+| [devenv tasks](../devenv/tasks.nix) combine builds and run some checks conditionally.                                                                                                                                      | CI needs explicit job boundaries and execution evidence independent of caches.                                                                                                                                            |
 
 **Safe starting point** — Until M0-02 replaces the old runner, avoid running the existing integration
 suite against developer stores. Test M0-01 independently. Keep Compose for day-to-day development and
@@ -44,15 +44,15 @@ deployment. Neither Compose stack supplies data to the new suite or benchmark.
 
 ## Command contract
 
-| Entry point after implementation | Purpose | Docker |
-| --- | --- | --- |
-| `make test` | Ordinary Go unit tests | No |
-| `make test-race` | Unit tests with race detection | No |
-| `make lint` | Go static analysis | No |
-| `make check` | Go lint, Buf lint and unit tests | No |
-| `make test-e2e` | One fresh isolated E2E suite with named results | Yes |
-| `make test-integration` | Compatibility entry for unit tests followed by isolated integration tests | Yes |
-| `make bench` | One independent benchmark run in the bench profile | Yes |
+| Entry point after implementation | Purpose                                                                   | Docker |
+| -------------------------------- | ------------------------------------------------------------------------- | ------ |
+| `make test`                      | Ordinary Go unit tests                                                    | No     |
+| `make test-race`                 | Unit tests with race detection                                            | No     |
+| `make lint`                      | Go static analysis                                                        | No     |
+| `make check`                     | Go lint, Buf lint and unit tests                                          | No     |
+| `make test-e2e`                  | One fresh isolated E2E suite with named results                           | Yes    |
+| `make test-integration`          | Compatibility entry for unit tests followed by isolated integration tests | Yes    |
+| `make bench`                     | One independent benchmark run in the bench profile                        | Yes    |
 
 Keep the root `go.mod` and `go.sum`. Manage dependencies with Go tooling. Keep Docker-backed
 tests behind build tags and test helpers under `tests/`. A missing Docker daemon must produce an
@@ -77,9 +77,9 @@ record in `docs/adr/`. Read existing [migrations](../migrations/) directly.
    Destroy only the current run's resources, even on partial setup failure. Allow explicit local
    debugging retention with a cleanup command and run ID. Disable retention in CI.
 
-**Verify** — Run `go test -count=1 -tags=integration ./tests/internal/testenv/...` and `make test`.
-Exercise an invalid ambient DSN, a failed migration and a second clean start. Verify a database row and Redis key created in one
-disposable environment are absent from the next. Confirm no volumes or containers leak on failure.
+**Verify** — Run `go test -count=1 -tags=integration ./tests/internal/testenv/...` and `make test`. Exercise an invalid
+ambient DSN, a failed migration and a second clean start. Verify a database row and Redis key created in one disposable
+environment are absent from the next. Confirm no volumes or containers leak on failure.
 
 **Rollback** — Revert the isolated helper and its dependency changes. Remove only identified test
 resources. Do not run down migrations on a shared database.
@@ -164,14 +164,14 @@ devenv environment on a Docker-capable Linux runner. Record the tool versions an
 setup time. Cache dependencies by platform and lock inputs. Always execute the required checks.
 Keep deployment, benchmark runs and branch protection changes outside this workflow.
 
-| Required check | Verification inside the development environment |
-| --- | --- |
-| Quality | `make check` runs Go lint, `buf lint` and unit tests. Include integration-tagged test sources in lint coverage. |
-| Race and coverage | `make test-race` with CGO available. Produce a unit coverage profile and summary without a percentage threshold. |
-| Service build | `go build ./services/link-api ./services/link-rpc` independently of frontend dependencies |
-| SPA build | `pnpm --dir web/admin install --frozen-lockfile` then `make web-build` |
-| Compose | `docker compose -f deploy/docker-compose.infra.yml config --quiet` and `docker compose --env-file .env.compose.example -f deploy/docker-compose.yml config --quiet` with synthetic values where required |
-| Isolated E2E | `make test-e2e` with named result checks, transcript and teardown verification |
+| Required check    | Verification inside the development environment                                                                                                                                                          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quality           | `make check` runs Go lint, `buf lint` and unit tests. Include integration-tagged test sources in lint coverage.                                                                                          |
+| Race and coverage | `make test-race` with CGO available. Produce a unit coverage profile and summary without a percentage threshold.                                                                                         |
+| Service build     | `go build ./services/link-api ./services/link-rpc` independently of frontend dependencies                                                                                                                |
+| SPA build         | `pnpm --dir web/admin install --frozen-lockfile` then `make web-build`                                                                                                                                   |
+| Compose           | `docker compose -f deploy/docker-compose.infra.yml config --quiet` and `docker compose --env-file .env.compose.example -f deploy/docker-compose.yml config --quiet` with synthetic values where required |
+| Isolated E2E      | `make test-e2e` with named result checks, transcript and teardown verification                                                                                                                           |
 
 Unit race detection does not instrument separately compiled service children. Schedule race-enabled
 service shutdown tests for M3. Keep PR jobs independent of personal credentials and local configuration.
@@ -208,16 +208,16 @@ scope and limitations. Keep k6 in an optional `bench` profile.
 
 ### Baseline A protocol
 
-| Parameter | Required value or recording rule |
-| --- | --- |
-| Dataset | 10,000 valid links, one versioned fixed seed, one known hot code and destination |
-| Request | k6 constant arrival rate, one GET per iteration, no redirect following |
-| Warm-up | 100 requests/s for 30 seconds, 3,000 scheduled requests |
-| Measurement | 100 requests/s for 60 seconds, 6,000 scheduled requests, one run for M0 |
-| Response checks | Count all observed 302s and separately count 302s with exact Location. Report correct responses/s, status distribution, wrong locations and transport errors. |
-| Load and latency | Report actual starts, completions, dropped iterations and measured p50/p95/p99 in milliseconds. Exclude warm-up from the latency summary. |
-| Resources | Sample CPU, memory and goroutines for each service, queue depth and drops, RPC outcomes and event errors. Record collection intervals and missing series. |
-| Accounting | Compare hot-link event rows by phase against observed 302s. Compare total event and daily PV deltas across both phases and all affected UTC dates. |
+| Parameter        | Required value or recording rule                                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dataset          | 10,000 valid links, one versioned fixed seed, one known hot code and destination                                                                              |
+| Request          | k6 constant arrival rate, one GET per iteration, no redirect following                                                                                        |
+| Warm-up          | 100 requests/s for 30 seconds, 3,000 scheduled requests                                                                                                       |
+| Measurement      | 100 requests/s for 60 seconds, 6,000 scheduled requests, one run for M0                                                                                       |
+| Response checks  | Count all observed 302s and separately count 302s with exact Location. Report correct responses/s, status distribution, wrong locations and transport errors. |
+| Load and latency | Report actual starts, completions, dropped iterations and measured p50/p95/p99 in milliseconds. Exclude warm-up from the latency summary.                     |
+| Resources        | Sample CPU, memory and goroutines for each service, queue depth and drops, RPC outcomes and event errors. Record collection intervals and missing series.     |
+| Accounting       | Compare hot-link event rows by phase against observed 302s. Compare total event and daily PV deltas across both phases and all affected UTC dates.            |
 
 Use [API metrics](../services/link-api/internal/metrics/metrics.go) and [RPC metrics](../services/link-rpc/internal/metrics/metrics.go)
 with process observations. Queue depth updates every 15 seconds and can miss spikes. The daily table
@@ -247,14 +247,14 @@ or restricted CI artifacts. Do not commit raw logs.
    uncertainty. The run is a reference for [M4 comparisons](19-evolution-implementation-plan.md#performance-comparisons).
    It cannot establish maximum capacity or a stable tail-latency target.
 
-| Observation | Disposition |
-| --- | --- |
-| Intended load delivered and evidence complete | Accept the reference run and publish the sanitized summary. |
-| Accounting gap or drain deadline reached | Preserve measured values and uncertainty. Assign investigation to M3. |
-| Wrong response or unexpected HTTP error | Keep the evidence, diagnose and assign the defect. Report affected requests separately. |
-| Generator missed the workload or dropped iterations | Mark invalid for comparison. Correct generator constraints and repeat. |
-| Required evidence unavailable | Mark incomplete, repair collection and repeat. Never substitute zero for missing data. |
-| Core lifecycle fails or an isolation check fails | Block M0. Stop unsafe execution and review any required service fix as a separate task. |
+| Observation                                         | Disposition                                                                             |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Intended load delivered and evidence complete       | Accept the reference run and publish the sanitized summary.                             |
+| Accounting gap or drain deadline reached            | Preserve measured values and uncertainty. Assign investigation to M3.                   |
+| Wrong response or unexpected HTTP error             | Keep the evidence, diagnose and assign the defect. Report affected requests separately. |
+| Generator missed the workload or dropped iterations | Mark invalid for comparison. Correct generator constraints and repeat.                  |
+| Required evidence unavailable                       | Mark incomplete, repair collection and repeat. Never substitute zero for missing data.  |
+| Core lifecycle fails or an isolation check fails    | Block M0. Stop unsafe execution and review any required service fix as a separate task. |
 
 **Verify** — Record `git rev-parse HEAD` and `git status --short` before running `make bench` in the
 bench shell. Recalculate correct 302/s and event and PV differences from the saved output. Check that

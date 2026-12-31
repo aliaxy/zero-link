@@ -27,13 +27,15 @@
 
 ## Startup Config Validation
 
-Service configuration is validated at startup via `go-playground/validator/v10`. Invalid configuration causes an immediate fatal log and process exit rather than allowing the service to run with a misconfigured state.
+Service configuration is validated at startup via `go-playground/validator/v10`. Invalid configuration causes an
+immediate fatal log and process exit rather than allowing the service to run with a misconfigured state.
 
 Enforced constraints:
 
 - `Auth.Secret`: required, minimum 32 bytes. A short secret reduces effective brute-force resistance for HS256 tokens.
 - `Auth.TokenTTLSeconds`: required, greater than zero.
-- `Analytics.IPSalt` (link-rpc): required, non-empty. An absent salt would collapse all IP hashes to the same bucket, removing the pseudonymisation guarantee.
+- `Analytics.IPSalt` (link-rpc): required, non-empty. An absent salt would collapse all IP hashes to the same bucket,
+  removing the pseudonymisation guarantee.
 
 ## Authorization
 
@@ -65,12 +67,17 @@ Enforced constraints:
 ## Abuse Prevention
 
 - Rate limit link creation per administrator.
-- `GET /{code}`: per-IP rate limit of 20 req/s using go-zero `PeriodLimit` backed by Redis (`rl:redirect:ip:{ip}`). Excess requests return `429 Too Many Requests`.
-- `POST /admin/login`: per-IP rate limit of 10 req/min using go-zero `PeriodLimit` (`rl:login:ip:{ip}`). Excess requests return `429 Too Many Requests`.
-- Client IP is extracted from `X-Forwarded-For` (first value) with fallback to `RemoteAddr`; trust only when a reverse proxy is present.
+- `GET /{code}`: per-IP rate limit of 20 req/s using go-zero `PeriodLimit` backed by Redis (`rl:redirect:ip:{ip}`).
+  Excess requests return `429 Too Many Requests`.
+- `POST /admin/login`: per-IP rate limit of 10 req/min using go-zero `PeriodLimit` (`rl:login:ip:{ip}`). Excess requests
+  return `429 Too Many Requests`.
+- Client IP is extracted from `X-Forwarded-For` (first value) with fallback to `RemoteAddr`; trust only when a reverse
+  proxy is present.
 - Consider bot detection later if analytics quality becomes important.
 - Avoid negative-cache poisoning by keeping missing-link caches short if introduced.
-- Short codes are permanently reserved in `reserved_code` after archival. `CreateShortLink` checks this table before allowing a custom code, preventing an attacker from claiming a previously popular short code after its original link has been archived and hard-deleted.
+- Short codes are permanently reserved in `reserved_code` after archival. `CreateShortLink` checks this table before
+  allowing a custom code, preventing an attacker from claiming a previously popular short code after its original link
+  has been archived and hard-deleted.
 
 ## Logging Safety
 
@@ -95,4 +102,6 @@ Enforced constraints:
 
 ## Open Redirect Consideration
 
-This product intentionally redirects to administrator-provided URLs. The defense is not to prohibit all external redirects, but to authenticate creation, validate URL schemes, optionally deny risky domains, and clearly separate public redirect behavior from management auth flows.
+This product intentionally redirects to administrator-provided URLs. The defense is not to prohibit all external
+redirects, but to authenticate creation, validate URL schemes, optionally deny risky domains, and clearly separate
+public redirect behavior from management auth flows.

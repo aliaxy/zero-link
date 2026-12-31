@@ -20,8 +20,10 @@ Required Stage 3 areas:
 - Short-code generation returns 6-character base62 values from cryptographically secure randomness.
 - Automatic short-code creation retries on generated-code conflicts.
 - Custom short-code validation accepts 3-32 characters containing ASCII letters, digits, `_`, and `-`.
-- Custom short-code validation rejects empty values, short values, long values, spaces, slashes, non-ASCII characters, and reserved words.
-- URL validation accepts absolute `http` and `https` URLs and rejects empty, relative, unsupported-scheme, and malformed URLs.
+- Custom short-code validation rejects empty values, short values, long values, spaces, slashes, non-ASCII characters,
+  and reserved words.
+- URL validation accepts absolute `http` and `https` URLs and rejects empty, relative, unsupported-scheme, and malformed
+  URLs.
 - Expiration validation accepts omitted or future timestamps and rejects past timestamps.
 - Status validation accepts the Stage 3 active and disabled values.
 - Error-to-HTTP mapping returns stable response envelope codes.
@@ -36,22 +38,33 @@ Implemented unit areas (Stage 4 and Stage 5):
 
 Implemented unit areas (Stage 7):
 
-- `IPRateLimitMiddleware`: allowed, over-quota, limiter error, hit-quota pass-through, XFF key extraction, RemoteAddr fallback. Uses `rateLimiter` interface stub to avoid real Redis.
+- `IPRateLimitMiddleware`: allowed, over-quota, limiter error, hit-quota pass-through, XFF key extraction, RemoteAddr
+  fallback. Uses `rateLimiter` interface stub to avoid real Redis.
 - `LoginRateLimitMiddleware`: allowed and over-quota via `IPRateLimitMiddleware` delegation.
 - `AnalyticsMiddleware`: 302 triggers `RecordVisit`, 404/403 do not. Uses `goleak.VerifyTestMain` to detect goroutine leaks.
 - `ExtractClientIP`: XFF header (first IP from comma-separated list), RemoteAddr fallback.
 
 Implemented unit areas (Stage 8):
 
-- `pkg/filter/cuckoo_test.go`: filter returns false before insert, true after insert, and passes `-race` on concurrent insert and lookup.
-- `cleanup/runner_test.go`: `TestRunner_StartCancellation` verifies the background goroutine exits cleanly when context is cancelled. Uses `goleak.VerifyTestMain(m, goleak.IgnoreCurrent())` to detect leaks against go-zero framework goroutines.
-- `linkservice/createshortlinklogic_test.go`: `TestCreateShortLink_ReservedCode_Conflict` verifies that a code absent from `short_link` but present in `reserved_code` returns `AlreadyExists`.
-- `linkservice/resolveshortlinklogic_test.go`: `TestResolveShortLink_FilterMiss_SkipsDB` verifies that an empty filter returns `NotFound` without reaching the model. `TestResolveShortLink_FilterHit_ProceedsToModel` verifies that a filter containing the code proceeds to the model and returns the origin URL.
+- `pkg/filter/cuckoo_test.go`: filter returns false before insert, true after insert, and passes `-race` on concurrent
+  insert and lookup.
+- `cleanup/runner_test.go`: `TestRunner_StartCancellation` verifies the background goroutine exits cleanly when context
+  is cancelled. Uses `goleak.VerifyTestMain(m, goleak.IgnoreCurrent())` to detect leaks against go-zero framework
+  goroutines.
+- `linkservice/createshortlinklogic_test.go`: `TestCreateShortLink_ReservedCode_Conflict` verifies that a code absent
+  from `short_link` but present in `reserved_code` returns `AlreadyExists`.
+- `linkservice/resolveshortlinklogic_test.go`: `TestResolveShortLink_FilterMiss_SkipsDB` verifies that an empty filter
+  returns `NotFound` without reaching the model. `TestResolveShortLink_FilterHit_ProceedsToModel` verifies that a filter
+  containing the code proceeds to the model and returns the origin URL.
 
 Implemented unit areas (Post-Stage-9 B and C):
 
-- `logic/admin/adminlogic_test.go`: updated to use `fakeRefreshTokenStore` stub implementing `RefreshTokenIssuer`; assertions updated from `resp.Data.Token` to `resp.Data.AccessToken` and `resp.Data.RefreshToken`.
-- `middleware/analyticsmiddleware_test.go`: `newRecordingMiddleware` accepts `*testing.T` and registers `t.Cleanup(mw.Stop)` to close the worker-pool channel after each test, preventing goleak from detecting leaked worker goroutines. This is the standard pattern when a struct owns background goroutines that must be stopped for test cleanup.
+- `logic/admin/adminlogic_test.go`: updated to use `fakeRefreshTokenStore` stub implementing `RefreshTokenIssuer`;
+  assertions updated from `resp.Data.Token` to `resp.Data.AccessToken` and `resp.Data.RefreshToken`.
+- `middleware/analyticsmiddleware_test.go`: `newRecordingMiddleware` accepts `*testing.T` and registers
+  `t.Cleanup(mw.Stop)` to close the worker-pool channel after each test, preventing goleak from detecting leaked worker
+  goroutines. This is the standard pattern when a struct owns background goroutines that must be stopped for test
+  cleanup.
 
 Deferred unit areas:
 
@@ -59,7 +72,8 @@ Deferred unit areas:
 
 ## Full-Stack Integration Tests
 
-Full-stack integration tests live under `tests/integration/` and exercise the complete HTTP → link-api → link-rpc → MySQL/Redis chain. They are guarded by `//go:build integration` and run with:
+Full-stack integration tests live under `tests/integration/` and exercise the complete HTTP → link-api → link-rpc →
+MySQL/Redis chain. They are guarded by `//go:build integration` and run with:
 
 ```bash
 make test-e2e
@@ -67,7 +81,9 @@ make test-e2e
 
 Prerequisites: `make infra-up && make migrate-up`.
 
-`TestMain` starts both services as OS subprocesses (`go run ./services/link-rpc` and `go run ./services/link-api`) on dynamically allocated ports, waits for readiness, then runs all tests in the package. On teardown the subprocess tree is killed via process group (`Setpgid + SIGKILL`) to prevent pipe-close hangs.
+`TestMain` starts both services as OS subprocesses (`go run ./services/link-rpc` and `go run ./services/link-api`) on
+dynamically allocated ports, waits for readiness, then runs all tests in the package. On teardown the subprocess tree is
+killed via process group (`Setpgid + SIGKILL`) to prevent pipe-close hangs.
 
 Implemented scenarios:
 
@@ -81,8 +97,10 @@ Implemented scenarios:
 - `GET /{code}` on an active link returns 302 with correct `Location`.
 - `GET /{code}` on a missing code returns 404.
 - `GET /{code}` on a disabled link returns 403.
-- `GET /{code}` on an expired link returns 410. Expiry is set via DB `UPDATE` because `ValidateExpireAt` rejects past timestamps through the API.
-- `RecordVisit` + `GetLinkStats`: redirect fires the analytics goroutine; test polls `/admin/links/:id/stats` up to 8 s until `pv ≥ 1`.
+- `GET /{code}` on an expired link returns 410. Expiry is set via DB `UPDATE` because `ValidateExpireAt` rejects past
+  timestamps through the API.
+- `RecordVisit` + `GetLinkStats`: redirect fires the analytics goroutine; test polls `/admin/links/:id/stats` up to 8 s
+  until `pv ≥ 1`.
 - Multiple redirects: poll up to 10 s until `pv ≥ 3`.
 - New link with no redirects returns an empty `items` array from stats.
 
@@ -159,7 +177,8 @@ Documentation and smoke assets are accepted when:
 - Analytics date range defaults and maximum range are documented.
 - HTTP smoke requests live under `tests/httpyac/`.
 - `tests/httpyac/http-client.example.env.json` documents the `local` httpyac environment.
-- `tests/httpyac/http-client.private.env.json` stores local passwords, bearer tokens, and generated IDs and must not be committed.
+- `tests/httpyac/http-client.private.env.json` stores local passwords, bearer tokens, and generated IDs and must not be
+  committed.
 
 ## Race And Leak Detection
 
@@ -186,8 +205,10 @@ Before implementation is considered ready:
 - Unit tests pass.
 - Integration tests pass with local Compose dependencies.
 - Management scenarios cover authenticated and unauthenticated access.
-- Administrator scenarios cover login, invalid credentials, inactive administrators, JWT creation, JWT validation, and profile retrieval.
-- Short-link scenarios cover creation validation, generated codes, custom codes, duplicate code conflict, pagination, detail, update, immutable code, and soft delete.
+- Administrator scenarios cover login, invalid credentials, inactive administrators, JWT creation, JWT validation, and
+  profile retrieval.
+- Short-link scenarios cover creation validation, generated codes, custom codes, duplicate code conflict, pagination,
+  detail, update, immutable code, and soft delete.
 - Redirect scenarios cover active, missing, disabled, and expired links.
 - Analytics scenarios cover visit recording, PV upsert, stats query, date range defaults, and invalid range rejection.
 - Management UI scenarios remain deferred to Stage 6.

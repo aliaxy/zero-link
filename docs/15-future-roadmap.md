@@ -59,7 +59,8 @@ explain the trade-offs and interview demo. The items below remain a backlog.
 
 - Deployment automation beyond the CI checks planned for M0.
 - Automated vulnerability scanning.
-- Grafana dashboards based on Stage 7 foundational metrics (`zerolink_redirect_requests_total`, `zerolink_analytics_events_total`) and go-zero built-in HTTP/gRPC latency metrics.
+- Grafana dashboards based on Stage 7 foundational metrics (`zerolink_redirect_requests_total`,
+  `zerolink_analytics_events_total`) and go-zero built-in HTTP/gRPC latency metrics.
 - Alert rules (e.g., redirect error rate, analytics failure rate, rate-limit saturation).
 - Backup and restore playbooks.
 - Kubernetes deployment.

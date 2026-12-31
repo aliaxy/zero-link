@@ -2,7 +2,8 @@
 
 ## Overview
 
-zero-link uses a go-zero API + RPC architecture. The HTTP service handles web-facing concerns, while the RPC service owns short-link business behavior and persistence.
+zero-link uses a go-zero API + RPC architecture. The HTTP service handles web-facing concerns, while the RPC service
+owns short-link business behavior and persistence.
 
 ```text
 Visitor / Admin Browser
@@ -98,7 +99,8 @@ After core behavior is stable:
 
 The first stage should not require etcd. Local development can use direct RPC targets to reduce moving parts.
 
-When the system needs multiple RPC instances or dynamic discovery, introduce the go-zero standard service discovery path with etcd and document the migration.
+When the system needs multiple RPC instances or dynamic discovery, introduce the go-zero standard service discovery path
+with etcd and document the migration.
 
 ## Dependency Direction
 

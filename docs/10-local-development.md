@@ -13,14 +13,14 @@ For automatic activation, review `.envrc` and run `direnv allow` after switching
 from the previous shell. Docker and its Compose plugin are host prerequisites.
 Continue using `make infra-up` and `make infra-down` for MySQL and Redis.
 
-| Command | Purpose |
-| --- | --- |
-| `devenv info` | Inspect the resolved toolchain, processes and tasks. |
-| `devenv test` | Check required tools, the MySQL driver, Buf lint and Go unit tests without starting services. |
-| `devenv tasks run zero:check` | Run Go lint and cached Protobuf lint before Go unit tests. |
-| `devenv tasks run zero:build` | Build both Go binaries in `bin/` and the SPA in `web/admin/dist/` after `make web-install`. |
-| `devenv --profile codegen shell` | Add goctl, protoc and both Go plugins. Generation remains manual. |
-| `devenv --profile rpc shell` | Add grpcurl and grpcui for interactive RPC inspection. |
+| Command                          | Purpose                                                                                       |
+| -------------------------------- | --------------------------------------------------------------------------------------------- |
+| `devenv info`                    | Inspect the resolved toolchain, processes and tasks.                                          |
+| `devenv test`                    | Check required tools, the MySQL driver, Buf lint and Go unit tests without starting services. |
+| `devenv tasks run zero:check`    | Run Go lint and cached Protobuf lint before Go unit tests.                                    |
+| `devenv tasks run zero:build`    | Build both Go binaries in `bin/` and the SPA in `web/admin/dist/` after `make web-install`.   |
+| `devenv --profile codegen shell` | Add goctl, protoc and both Go plugins. Generation remains manual.                             |
+| `devenv --profile rpc shell`     | Add grpcurl and grpcui for interactive RPC inspection.                                        |
 
 Profiles can be combined with `devenv -P codegen -P rpc shell`. The base shell
 provides gopls and both golangci-lint binaries for editors. The existing
@@ -139,7 +139,9 @@ Do not run migrations before `make infra-up` has started MySQL.
 10. Access `GET /{code}` and confirm a `302` redirect; check `visit_event` for a recorded row.
 11. Call `GET /admin/links/{id}/stats` and confirm `pv: 1` for today.
 12. Open `http://127.0.0.1:9100/metrics` to verify link-api Prometheus metrics are exported.
-13. Open `http://127.0.0.1:9101/metrics` and confirm `zerolink_redirect_requests_total`, `zerolink_analytics_events_total`, `zerolink_filter_requests_total`, and `zerolink_cleanup_deleted_rows_total` are present.
+13. Open `http://127.0.0.1:9101/metrics` and confirm `zerolink_redirect_requests_total`,
+    `zerolink_analytics_events_total`, `zerolink_filter_requests_total`, and `zerolink_cleanup_deleted_rows_total` are
+    present.
 
 ### Full stack with admin UI
 

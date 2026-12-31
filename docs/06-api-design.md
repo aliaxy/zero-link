@@ -384,7 +384,8 @@ Errors:
 
 ## RPC Methods
 
-API handlers own HTTP parsing, response envelopes, and JWT creation or validation. RPC logic owns credential verification, data validation, MySQL-backed mutations, and analytics recording.
+API handlers own HTTP parsing, response envelopes, and JWT creation or validation. RPC logic owns credential
+verification, data validation, MySQL-backed mutations, and analytics recording.
 
 ### AuthenticateAdmin
 
@@ -427,7 +428,8 @@ Errors:
 
 ### CreateShortLink
 
-Creates a link, validates URL and code, generates a 6-character base62 code when code is omitted, and returns the created link.
+Creates a link, validates URL and code, generates a 6-character base62 code when code is omitted, and returns the
+created link.
 
 ### ListShortLinks
 
