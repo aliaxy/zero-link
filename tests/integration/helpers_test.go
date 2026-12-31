@@ -4,8 +4,10 @@ package integration_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"testing"
@@ -49,11 +51,16 @@ func doLogin(t *testing.T, username, password string) string {
 // doRequest returns a response whose body must be closed by the caller.
 func doRequest(t *testing.T, method, path string, body any, token string) *http.Response {
 	t.Helper()
+	return requestWithContext(suiteCtx, t, method, path, body, token)
+}
+
+func requestWithContext(ctx context.Context, t *testing.T, method, path string, body any, token string) *http.Response {
+	t.Helper()
 	var reqBody io.Reader
 	if body != nil {
 		reqBody = mustJSON(t, body)
 	}
-	req, err := http.NewRequestWithContext(suiteCtx, method, apiBase+path, reqBody)
+	req, err := http.NewRequestWithContext(ctx, method, apiBase+path, reqBody)
 	if err != nil {
 		t.Fatalf("doRequest: NewRequest: %v", err)
 	}
@@ -101,12 +108,25 @@ func assertStatusAndClose(t *testing.T, resp *http.Response, want int) {
 	closeResource(t, resp.Body)
 }
 
+func assertRedirect(t *testing.T, code, destination string) {
+	t.Helper()
+	resp := doRequest(t, http.MethodGet, "/"+code, nil, "")
+	assertStatusAndClose(t, resp, http.StatusFound)
+	if locations := resp.Header.Values("Location"); len(locations) != 1 || locations[0] != destination {
+		t.Fatal("expected one matching redirect destination")
+	}
+}
+
 // decodeJSON decodes the response body into v and closes the body.
 func decodeJSON(t *testing.T, resp *http.Response, v any) {
 	t.Helper()
 	defer closeResource(t, resp.Body)
-	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
+	dec := json.NewDecoder(resp.Body)
+	if err := dec.Decode(v); err != nil {
 		t.Fatalf("decodeJSON: %v", err)
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		t.Fatal("trailing data in response")
 	}
 }
 
@@ -132,6 +152,41 @@ func createLink(t *testing.T, token, originURL string) (id int64, code string) {
 		t.Fatal("createLink: code is empty")
 	}
 	return envelope.Data.ID, envelope.Data.Code
+}
+
+type linkResponse struct {
+	Code string
+	Data struct {
+		ID        int64
+		Code      string
+		OriginURL string `json:"origin_url"`
+		Status    int
+	}
+}
+
+func assertActiveLink(t *testing.T, token string, id int64, code, destination string) {
+	t.Helper()
+	path := fmt.Sprintf("/admin/links/%d", id)
+	resp := doRequest(t, http.MethodGet, path, nil, token)
+	assertStatus(t, resp, http.StatusOK)
+	var link linkResponse
+	decodeJSON(t, resp, &link)
+	if link.Code != "OK" || link.Data.ID != id || link.Data.Code != code ||
+		link.Data.Status != 1 || link.Data.OriginURL != destination {
+		t.Fatal("unexpected link details")
+	}
+}
+
+func disableLink(t *testing.T, token string, id int64) {
+	t.Helper()
+	path := fmt.Sprintf("/admin/links/%d", id)
+	resp := doRequest(t, http.MethodPatch, path, map[string]int{"status": 2}, token)
+	assertStatus(t, resp, http.StatusOK)
+	var disabled linkResponse
+	decodeJSON(t, resp, &disabled)
+	if disabled.Code != "OK" || disabled.Data.ID != id || disabled.Data.Status != 2 {
+		t.Fatal("link was not disabled")
+	}
 }
 
 // Backdate an unvisited link. All other mutations go through the API.

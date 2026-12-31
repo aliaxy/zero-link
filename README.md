@@ -68,15 +68,17 @@ make web-dev
 
 Open `http://localhost:5173` and sign in with the seeded administrator (`admin` / `zerolink`).
 
-Validate the current repository:
+Run lint and unit tests, then check for races and collect unit coverage.
 
 ```bash
-make test
+make check
+make test-race
 ```
 
 With a local Docker daemon, `make test-e2e` builds both services and runs the HTTP suite
 against disposable MySQL and Redis containers. No Compose stack, local configuration files
-or manual migrations are required. See the [runner notes](docs/adr/0002-integration-runner.md).
+or manual migrations are required. See the [runner notes](docs/adr/0002-integration-runner.md)
+and [test reports](docs/adr/0003-test-execution.md) for named results and the redacted HTTP transcript.
 
 ## Documentation
 

@@ -92,7 +92,7 @@ Implemented scenarios:
 - `POST /admin/login` returns nonempty access and refresh tokens. Only the access token is sent as a bearer token.
 - `POST /admin/login` returns 401 with `UNAUTHENTICATED` code on wrong password.
 - `GET /admin/profile` returns the authenticated admin's username.
-- All seven management endpoints return 401 without a token.
+- All eight protected routes, including `PATCH /admin/password`, return 401 without a token.
 - Link full CRUD: create → list (link appears) → get (fields match) → update (new URL and title) → delete (deleted=true).
 - `GET /admin/links/999999999` returns 404.
 - `GET /{code}` on an active link returns 302 with correct `Location`.
@@ -100,9 +100,12 @@ Implemented scenarios:
 - `GET /{code}` on a disabled link returns 403.
 - `GET /{code}` on an expired link returns 410. Expiry is set via DB `UPDATE` because `ValidateExpireAt` rejects past
   timestamps through the API.
-- `RecordVisit` + `GetLinkStats`: redirect fires the analytics goroutine; test polls `/admin/links/:id/stats` up to 8 s
-  until `pv ≥ 1`.
-- Multiple redirects: poll up to 10 s until `pv ≥ 3`.
+- After one or three redirects, poll the stats endpoint for up to ten seconds and require the exact PV total.
+- [TestLinkLifecycle](../tests/integration/lifecycle_test.go) follows one link from login to two
+  redirects and a disable. Both destinations must match. After the 403, sample daily PV and UV
+  28 times over eight seconds, including a final query. Each query must finish within 300 ms.
+  Fail if consecutive completions are more than 600 ms apart. Extend the range across UTC midnight.
+  The [execution report](adr/0003-test-execution.md) describes what this observation establishes.
 - New link with no redirects returns an empty `items` array from stats.
 
 Use table-driven tests with named subtests.

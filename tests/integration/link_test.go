@@ -55,6 +55,7 @@ func TestAuth_Required(t *testing.T) {
 		path   string
 	}{
 		{http.MethodGet, "/admin/profile"},
+		{http.MethodPatch, "/admin/password"},
 		{http.MethodGet, "/admin/links"},
 		{http.MethodPost, "/admin/links"},
 		{http.MethodGet, "/admin/links/1"},
@@ -105,29 +106,7 @@ func TestLink_FullCRUD(t *testing.T) {
 		}
 	}
 
-	// GET by ID
-	{
-		resp := doRequest(t, http.MethodGet, fmt.Sprintf("/admin/links/%d", id), nil, token)
-		assertStatus(t, resp, http.StatusOK)
-		var envelope struct {
-			Data struct {
-				ID        int64  `json:"id"`
-				Code      string `json:"code"`
-				OriginURL string `json:"origin_url"`
-				Status    int64  `json:"status"`
-			} `json:"data"`
-		}
-		decodeJSON(t, resp, &envelope)
-		if envelope.Data.ID != id {
-			t.Fatalf("get: id = %d, want %d", envelope.Data.ID, id)
-		}
-		if envelope.Data.OriginURL != originURL {
-			t.Fatalf("get: origin_url = %q, want %q", envelope.Data.OriginURL, originURL)
-		}
-		if envelope.Data.Status != 1 {
-			t.Fatalf("get: status = %d, want 1 (active)", envelope.Data.Status)
-		}
-	}
+	assertActiveLink(t, token, id, code, originURL)
 
 	// UPDATE — change origin URL and title
 	newURL := uniqueURL("updated")
@@ -145,7 +124,7 @@ func TestLink_FullCRUD(t *testing.T) {
 		}
 		decodeJSON(t, resp, &envelope)
 		if envelope.Data.OriginURL != newURL {
-			t.Fatalf("update: origin_url = %q, want %q", envelope.Data.OriginURL, newURL)
+			t.Fatal("update: destination mismatch")
 		}
 		if envelope.Data.Title != "Updated Title" {
 			t.Fatalf("update: title = %q, want %q", envelope.Data.Title, "Updated Title")
@@ -179,13 +158,7 @@ func TestRedirect_Active(t *testing.T) {
 	originURL := uniqueURL("redirect-active")
 	_, code := createLink(t, token, originURL)
 
-	resp := doRequest(t, http.MethodGet, "/"+code, nil, "")
-	assertStatusAndClose(t, resp, http.StatusFound)
-
-	location := resp.Header.Get("Location")
-	if location != originURL {
-		t.Fatalf("Location = %q, want %q", location, originURL)
-	}
+	assertRedirect(t, code, originURL)
 }
 
 func TestRedirect_NotFound(t *testing.T) {
@@ -198,12 +171,7 @@ func TestRedirect_Disabled(t *testing.T) {
 	originURL := uniqueURL("disabled")
 	id, code := createLink(t, token, originURL)
 
-	// Disable the link via PATCH status=2.
-	patchResp := doRequest(t, http.MethodPatch, fmt.Sprintf("/admin/links/%d", id), map[string]any{
-		"status": 2,
-	}, token)
-	assertStatusAndClose(t, patchResp, http.StatusOK)
-
+	disableLink(t, token, id)
 	resp := doRequest(t, http.MethodGet, "/"+code, nil, "")
 	assertStatusAndClose(t, resp, http.StatusForbidden)
 }

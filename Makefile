@@ -10,7 +10,7 @@ MIGRATE ?= migrate
 -include .env.local
 export
 
-.PHONY: infra-up infra-down migrate-up migrate-down run-api run-rpc test test-integration test-e2e lint fmt install-hooks web-install web-dev web-build web-preview compose-build compose-up compose-down compose-logs
+.PHONY: check test-race infra-up infra-down migrate-up migrate-down run-api run-rpc test test-integration test-e2e lint fmt install-hooks web-install web-dev web-build web-preview compose-build compose-up compose-down compose-logs
 
 infra-up:
 	$(DOCKER_COMPOSE) -f $(INFRA_COMPOSE) up -d
@@ -50,12 +50,15 @@ run-api:
 run-rpc:
 	$(GO_ENV) $(GO) run ./services/link-rpc -f etc/link-rpc.local.yaml
 
+check: lint
+	buf lint
+	$(MAKE) test
+
 test:
-	@if $(FIND_GO_FILES) | grep -q .; then \
-		$(GO_ENV) $(GO) test ./...; \
-	else \
-		echo "No Go packages yet; skeleton foundation is ready."; \
-	fi
+	@$(GO_ENV) sh tests/verify.sh unit ./...
+
+test-race:
+	@$(GO_ENV) sh tests/verify.sh race -race ./...
 
 # Leave room for cold builds, pulls and teardown. The runner bounds each phase separately.
 # The store tests acquire five pairs in sequence. Each debug hold adds up to 5m.
@@ -66,18 +69,17 @@ INTEGRATION_TIMEOUT := 65m
 endif
 endif
 
-test-integration:
-	@if $(FIND_GO_FILES) | grep -q .; then \
-		$(GO_ENV) $(GO) test -count=1 -timeout $(INTEGRATION_TIMEOUT) -tags=integration ./...; \
-	else \
-		echo "No Go integration packages yet; skeleton foundation is ready."; \
-	fi
+test-integration: test
+	@$(GO_ENV) TEST_TIMEOUT=$(INTEGRATION_TIMEOUT) sh tests/verify.sh integration \
+		-tags=integration ./tests/internal/testenv/... ./tests/integration/...
 
 test-e2e:
-	$(GO_ENV) $(GO) test -tags=integration -count=1 -v -timeout 20m ./tests/integration/...
+	@$(GO_ENV) sh tests/verify.sh e2e -tags=integration ./tests/integration/...
 
+lint: override export GOFLAGS := -tags=
 lint:
-	GOCACHE=$(CURDIR)/.cache/go-build GOLANGCI_LINT_CACHE=$(CURDIR)/.cache/golangci-lint golangci-lint run ./...
+	$(GO_ENV) GOLANGCI_LINT_CACHE=$(CURDIR)/.cache/golangci-lint golangci-lint run ./...
+	$(GO_ENV) GOLANGCI_LINT_CACHE=$(CURDIR)/.cache/golangci-lint golangci-lint run --build-tags=integration,bench ./...
 
 fmt:
 	@if $(FIND_GO_FILES) | grep -q .; then \

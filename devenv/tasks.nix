@@ -16,11 +16,19 @@
     };
     "zero:check" = {
       description = "Check Go and Protobuf, then run unit tests";
-      after = [
-        "zero:proto"
-        "zero:lint"
-      ];
-      exec = "make test";
+      exec = "make check";
+    };
+    "zero:test-race" = {
+      description = "Run Go unit tests with race detection and coverage";
+      exec = "make test-race";
+    };
+    "zero:test-integration" = {
+      description = "Verify unit, store and HTTP suites with local Docker";
+      exec = "make test-integration";
+    };
+    "zero:test-e2e" = {
+      description = "Verify the isolated HTTP lifecycle with local Docker";
+      exec = "make test-e2e";
     };
     "zero:build" = {
       description = "Compile both Go binaries into bin/ and build the admin SPA";

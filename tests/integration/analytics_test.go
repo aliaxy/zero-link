@@ -3,113 +3,126 @@
 package integration_test
 
 import (
+	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/aliaxy/zero-link/tests/internal/observation"
 )
 
-func TestAnalytics_RecordVisitAndStats(t *testing.T) {
-	token := doLogin(t, testAdminUsername, testAdminPassword)
-	originURL := uniqueURL("analytics")
-	id, code := createLink(t, token, originURL)
+type dailyCounts struct {
+	PV, UV int64
+}
 
-	// Trigger redirect → AnalyticsMiddleware fires an async goroutine → RecordVisit gRPC.
-	redirectResp := doRequest(t, http.MethodGet, "/"+code, nil, "")
-	assertStatusAndClose(t, redirectResp, http.StatusFound)
+type snapshot map[string]dailyCounts
 
-	// Poll stats until PV ≥ 1 or 8s deadline.
-	// The worker has a 3s RPC deadline after dequeue. Allow time for queueing.
-	today := time.Now().UTC().Format("2006-01-02")
-	statsURL := fmt.Sprintf("/admin/links/%d/stats?from=%s&to=%s", id, today, today)
+type statsQuery struct {
+	token string
+	id    int64
+	since time.Time
+}
 
-	var lastPV int64
-	deadline := time.Now().Add(8 * time.Second)
-	for time.Now().Before(deadline) {
-		resp := doRequest(t, http.MethodGet, statsURL, nil, token)
-		assertStatus(t, resp, http.StatusOK)
-		var envelope struct {
-			Data struct {
-				Items []struct {
-					StatDate string `json:"stat_date"`
-					Pv       int64  `json:"pv"`
-				} `json:"items"`
-			} `json:"data"`
-		}
-		decodeJSON(t, resp, &envelope)
-		if len(envelope.Data.Items) > 0 && envelope.Data.Items[0].Pv >= 1 {
-			lastPV = envelope.Data.Items[0].Pv
-			if envelope.Data.Items[0].StatDate != today {
-				t.Fatalf("stat_date = %q, want %q", envelope.Data.Items[0].StatDate, today)
+// Query every UTC day since the first redirect. A missing row is distinct
+// from a malformed row or a response for a different link.
+func (q statsQuery) read(ctx context.Context, t *testing.T) snapshot {
+	t.Helper()
+	from, to := q.since.UTC().Format(time.DateOnly), time.Now().UTC().Format(time.DateOnly)
+	path := fmt.Sprintf("/admin/links/%d/stats?from=%s&to=%s", q.id, from, to)
+	resp := requestWithContext(ctx, t, http.MethodGet, path, nil, q.token)
+	assertStatus(t, resp, http.StatusOK)
+	var result struct {
+		Code string
+		Data struct {
+			LinkID int64 `json:"link_id"`
+			Items  []struct {
+				Date   string `json:"stat_date"`
+				PV, UV *int64
 			}
-			break
 		}
-		time.Sleep(300 * time.Millisecond)
 	}
+	decodeJSON(t, resp, &result)
+	if result.Code != "SUCCESS" || result.Data.LinkID != q.id || result.Data.Items == nil {
+		t.Fatal("invalid stats envelope or wrong link")
+	}
+	days := make(snapshot)
+	for _, row := range result.Data.Items {
+		_, duplicate := days[row.Date]
+		_, err := time.Parse(time.DateOnly, row.Date)
+		if err != nil || row.Date < from || row.Date > to || duplicate ||
+			row.PV == nil || row.UV == nil || *row.PV < 1 || *row.UV < 0 || *row.UV > *row.PV {
+			t.Fatal("invalid or duplicate daily counts")
+		}
+		days[row.Date] = dailyCounts{*row.PV, *row.UV}
+	}
+	return days
+}
 
-	if lastPV < 1 {
-		t.Fatalf("expected pv >= 1 after redirect, got %d (analytics may not have flushed)", lastPV)
+func (q statsQuery) awaitVisits(t *testing.T, want int64) snapshot {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(suiteCtx, 10*time.Second)
+	defer cancel()
+	for {
+		days := q.read(ctx, t)
+		var total int64
+		for _, counts := range days {
+			if counts.PV > want-total {
+				t.Fatalf("PV exceeded %d: %+v", want, days)
+			}
+			total += counts.PV
+		}
+		if total == want && ctx.Err() == nil {
+			return days
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("waiting for PV=%d: got %d (%v)", want, total, ctx.Err())
+		case <-time.After(300 * time.Millisecond):
+		}
 	}
 }
 
-func TestAnalytics_MultipleRedirects(t *testing.T) {
-	token := doLogin(t, testAdminUsername, testAdminPassword)
-	originURL := uniqueURL("analytics-multi")
-	id, code := createLink(t, token, originURL)
-
-	// Fire 3 redirects.
-	for range 3 {
-		resp := doRequest(t, http.MethodGet, "/"+code, nil, "")
-		assertStatusAndClose(t, resp, http.StatusFound)
-	}
-
-	today := time.Now().UTC().Format("2006-01-02")
-	statsURL := fmt.Sprintf("/admin/links/%d/stats?from=%s&to=%s", id, today, today)
-
-	var lastPV int64
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		resp := doRequest(t, http.MethodGet, statsURL, nil, token)
-		assertStatus(t, resp, http.StatusOK)
-		var envelope struct {
-			Data struct {
-				Items []struct {
-					Pv int64 `json:"pv"`
-				} `json:"items"`
-			} `json:"data"`
+func (q statsQuery) observeDisabled(t *testing.T, before snapshot) {
+	t.Helper()
+	result, err := observation.Observe(suiteCtx, func(ctx context.Context) error {
+		days := q.read(ctx, t)
+		if !maps.Equal(days, before) {
+			return fmt.Errorf("daily counts changed: before=%+v after=%+v", before, days)
 		}
-		decodeJSON(t, resp, &envelope)
-		if len(envelope.Data.Items) > 0 {
-			lastPV = envelope.Data.Items[0].Pv
-			if lastPV >= 3 {
-				break
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("lifecycle observe status=200 unchanged_ms=%d samples=%d max_gap_ms=%d",
+		result.ElapsedMS, result.Samples, result.MaxGapMS)
+}
+
+func TestAnalytics_RedirectCounts(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		visits int64
+	}{{"single", 1}, {"multiple", 3}} {
+		t.Run(tc.name, func(t *testing.T) {
+			token := doLogin(t, testAdminUsername, testAdminPassword)
+			destination := uniqueURL("analytics-" + tc.name)
+			id, code := createLink(t, token, destination)
+			stats := statsQuery{token, id, time.Now()}
+			for range tc.visits {
+				assertRedirect(t, code, destination)
 			}
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-
-	if lastPV < 3 {
-		t.Fatalf("expected pv >= 3 after 3 redirects, got %d", lastPV)
+			stats.awaitVisits(t, tc.visits)
+		})
 	}
 }
 
 func TestAnalytics_NoStatsForNewLink(t *testing.T) {
 	token := doLogin(t, testAdminUsername, testAdminPassword)
 	id, _ := createLink(t, token, uniqueURL("no-stats"))
-
-	today := time.Now().UTC().Format("2006-01-02")
-	statsURL := fmt.Sprintf("/admin/links/%d/stats?from=%s&to=%s", id, today, today)
-
-	resp := doRequest(t, http.MethodGet, statsURL, nil, token)
-	assertStatus(t, resp, http.StatusOK)
-
-	var envelope struct {
-		Data struct {
-			Items []any `json:"items"`
-		} `json:"data"`
-	}
-	decodeJSON(t, resp, &envelope)
-	if len(envelope.Data.Items) != 0 {
-		t.Fatalf("expected 0 stat items for new link, got %d", len(envelope.Data.Items))
+	stats := statsQuery{token, id, time.Now()}
+	if days := stats.read(suiteCtx, t); len(days) != 0 {
+		t.Fatal("unexpected daily counts for a new link")
 	}
 }

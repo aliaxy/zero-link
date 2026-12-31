@@ -13,14 +13,17 @@ For automatic activation, review `.envrc` and run `direnv allow` after switching
 from the previous shell. Docker and its Compose plugin are host prerequisites.
 Continue using `make infra-up` and `make infra-down` for MySQL and Redis.
 
-| Command                          | Purpose                                                                                       |
-| -------------------------------- | --------------------------------------------------------------------------------------------- |
-| `devenv info`                    | Inspect the resolved toolchain, processes and tasks.                                          |
-| `devenv test`                    | Check required tools, the MySQL driver, Buf lint and Go unit tests without starting services. |
-| `devenv tasks run zero:check`    | Run Go lint and cached Protobuf lint before Go unit tests.                                    |
-| `devenv tasks run zero:build`    | Build both Go binaries in `bin/` and the SPA in `web/admin/dist/` after `make web-install`.   |
-| `devenv --profile codegen shell` | Add goctl, protoc and both Go plugins. Generation remains manual.                             |
-| `devenv --profile rpc shell`     | Add grpcurl and grpcui for interactive RPC inspection.                                        |
+| Command                                  | Purpose                                                                                       |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `devenv info`                            | Inspect the resolved toolchain, processes and tasks.                                          |
+| `devenv test`                            | Check required tools, the MySQL driver, Buf lint and Go unit tests without starting services. |
+| `devenv tasks run zero:check`            | Run Go lint, Buf lint and verified unit tests via `make check`.                               |
+| `devenv tasks run zero:test-race`        | Run unit tests with race detection and report coverage.                                       |
+| `devenv tasks run zero:test-integration` | Run unit tests, then the isolated store and HTTP suites.                                      |
+| `devenv tasks run zero:test-e2e`         | Verify the HTTP lifecycle with local Docker.                                                  |
+| `devenv tasks run zero:build`            | Build both Go binaries in `bin/` and the SPA in `web/admin/dist/` after `make web-install`.   |
+| `devenv --profile codegen shell`         | Add goctl, protoc and both Go plugins. Generation remains manual.                             |
+| `devenv --profile rpc shell`             | Add grpcurl and grpcui for interactive RPC inspection.                                        |
 
 Profiles can be combined with `devenv -P codegen -P rpc shell`. The base shell
 provides gopls and both golangci-lint binaries for editors. The existing
@@ -30,8 +33,7 @@ leaves Go module caching to devenv and Go.
 The [Zed project settings](../.zed/settings.json) enable the `integration` and `bench`
 tags for gopls. They disable its SA5008 check across this workspace because go-zero
 uses the `optional` JSON tag option in generated API types. Keep SA5008 enabled in
-golangci-lint for handwritten code. Run `make lint` for the default build and
-`golangci-lint run --build-tags=integration,bench ./...` for tagged code.
+golangci-lint for handwritten code. Run `make lint` to check both the default and `integration,bench` builds.
 
 ### Running all three application processes
 
@@ -91,14 +93,20 @@ make migrate-up
 make migrate-down
 make run-rpc
 make run-api
-make test
+make check             # Go lint, Buf lint and unit tests
+make test              # unit tests only
+make test-race         # unit tests with race detection and coverage
 make test-e2e          # isolated HTTP suite (local Docker daemon)
-make test-integration  # all integration-tagged tests across the repo
+make test-integration  # unit tests, then store and HTTP suites
 make web-install
 make web-dev
 make web-build
 make web-preview
 ```
+
+The verification targets override `GOFLAGS` to keep local filters and tags out of the results.
+Use `go test` directly for a focused run. Each test command prints its private directory under `.cache/test-results/`. See
+[execution evidence](adr/0003-test-execution.md) for the named summary and failure replay.
 
 The HTTP suite starts its own containers, runs migrations and builds temporary service binaries.
 It ignores development store addresses. See the [integration runner](adr/0002-integration-runner.md).
