@@ -27,6 +27,12 @@ provides gopls and both golangci-lint binaries for editors. The existing
 `.golangci.yml` configures revive and gofumpt inside golangci-lint. The project
 leaves Go module caching to devenv and Go.
 
+The [Zed project settings](../.zed/settings.json) enable the `integration` and `bench`
+tags for gopls. They disable its SA5008 check across this workspace because go-zero
+uses the `optional` JSON tag option in generated API types. Keep SA5008 enabled in
+golangci-lint for handwritten code. Run `make lint` for the default build and
+`golangci-lint run --build-tags=integration,bench ./...` for tagged code.
+
 ### Running all three application processes
 
 Prepare the local files below, then run `make infra-up`, `make migrate-up` and
