@@ -1,6 +1,6 @@
 # M0 · Reproducible engineering baseline
 
-**Status** — Planned against `ed37de4`. No M0 tasks have been executed. The commands below
+**Status** — Planned against `ed37de4`. M0-01 has been verified independently. The commands below
 describe the intended result of each task. See the [delivery plan](19-evolution-implementation-plan.md)
 for workflow and later milestones, and the [design notes](18-optimization-and-agent-evolution.md)
 for the business problems that motivate the baseline.
@@ -17,7 +17,7 @@ and a link to the sanitized evidence. Each row is a separate task branch.
 
 | Done | Task | Depends on | Branch | Deliverable |
 | --- | --- | --- | --- | --- |
-| [ ] | [M0-01](#m0-01-isolate-the-stores) | Existing migrations | `feat/integration-isolation` | Disposable store lifecycle |
+| [ ] | [M0-01](#m0-01-isolate-the-stores) | Existing migrations | `feat/integration-isolation` | [Disposable stores and local verification](adr/0001-isolated-test-stores.md#evidence-and-review) |
 | [ ] | [M0-02](#m0-02-repair-the-integration-runner) | 01 | `fix/integration-contracts` | Working suite against compiled services |
 | [ ] | [M0-03](#m0-03-verify-the-business-flow-and-test-execution) | 02 | `chore/integration-runner` | One-link transcript and test execution checks |
 | [ ] | [M0-04](#m0-04-run-ci-on-github-actions) | 03 | `ci/github-actions` | Verified PR and main checks |

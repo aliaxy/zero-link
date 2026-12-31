@@ -1,7 +1,7 @@
 # zero-link evolution implementation plan
 
-**Status** — Planning decisions agreed against `ed37de4`. Implementation has not started.
-Begin with the [M0 task list](20-m0-reproducible-baseline.md). The [design notes](18-optimization-and-agent-evolution.md)
+**Status** — Planning decisions agreed against `ed37de4`. Track implementation in the
+[M0 task list](20-m0-reproducible-baseline.md). The [design notes](18-optimization-and-agent-evolution.md)
 explain the failure cases, candidate solutions and demo. [Stages 1–9](16-implementation-plan.md) remain the
 history of the existing system.
 
