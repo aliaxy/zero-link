@@ -76,8 +76,7 @@ func FromRPCError(err error) error {
 // isParseError reports whether err originates from go-zero's httpx.Parse:
 // missing required fields ("is not set") or malformed JSON bodies.
 func isParseError(err error) bool {
-	var syntaxErr *json.SyntaxError
-	if errors.As(err, &syntaxErr) {
+	if _, ok := errors.AsType[*json.SyntaxError](err); ok {
 		return true
 	}
 	msg := err.Error()

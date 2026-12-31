@@ -63,11 +63,9 @@ func TestAuth_Required(t *testing.T) {
 		{http.MethodGet, "/admin/links/1/stats"},
 	}
 	for _, ep := range endpoints {
-		ep := ep
 		t.Run(ep.method+" "+ep.path, func(t *testing.T) {
 			resp := doRequest(t, ep.method, ep.path, nil, "")
-			defer resp.Body.Close()
-			assertStatus(t, resp, http.StatusUnauthorized)
+			assertStatusAndClose(t, resp, http.StatusUnauthorized)
 		})
 	}
 }
@@ -91,14 +89,14 @@ func TestLink_FullCRUD(t *testing.T) {
 		var envelope struct {
 			Data struct {
 				Items []struct {
-					Id int64 `json:"id"`
+					ID int64 `json:"id"`
 				} `json:"items"`
 			} `json:"data"`
 		}
 		decodeJSON(t, resp, &envelope)
 		found := false
 		for _, item := range envelope.Data.Items {
-			if item.Id == id {
+			if item.ID == id {
 				found = true
 				break
 			}
@@ -114,18 +112,18 @@ func TestLink_FullCRUD(t *testing.T) {
 		assertStatus(t, resp, http.StatusOK)
 		var envelope struct {
 			Data struct {
-				Id        int64  `json:"id"`
+				ID        int64  `json:"id"`
 				Code      string `json:"code"`
-				OriginUrl string `json:"origin_url"`
+				OriginURL string `json:"origin_url"`
 				Status    int64  `json:"status"`
 			} `json:"data"`
 		}
 		decodeJSON(t, resp, &envelope)
-		if envelope.Data.Id != id {
-			t.Fatalf("get: id = %d, want %d", envelope.Data.Id, id)
+		if envelope.Data.ID != id {
+			t.Fatalf("get: id = %d, want %d", envelope.Data.ID, id)
 		}
-		if envelope.Data.OriginUrl != originURL {
-			t.Fatalf("get: origin_url = %q, want %q", envelope.Data.OriginUrl, originURL)
+		if envelope.Data.OriginURL != originURL {
+			t.Fatalf("get: origin_url = %q, want %q", envelope.Data.OriginURL, originURL)
 		}
 		if envelope.Data.Status != 1 {
 			t.Fatalf("get: status = %d, want 1 (active)", envelope.Data.Status)
@@ -142,13 +140,13 @@ func TestLink_FullCRUD(t *testing.T) {
 		assertStatus(t, resp, http.StatusOK)
 		var envelope struct {
 			Data struct {
-				OriginUrl string `json:"origin_url"`
+				OriginURL string `json:"origin_url"`
 				Title     string `json:"title"`
 			} `json:"data"`
 		}
 		decodeJSON(t, resp, &envelope)
-		if envelope.Data.OriginUrl != newURL {
-			t.Fatalf("update: origin_url = %q, want %q", envelope.Data.OriginUrl, newURL)
+		if envelope.Data.OriginURL != newURL {
+			t.Fatalf("update: origin_url = %q, want %q", envelope.Data.OriginURL, newURL)
 		}
 		if envelope.Data.Title != "Updated Title" {
 			t.Fatalf("update: title = %q, want %q", envelope.Data.Title, "Updated Title")
@@ -174,8 +172,7 @@ func TestLink_FullCRUD(t *testing.T) {
 func TestLink_NotFound(t *testing.T) {
 	token := doLogin(t, testAdminUsername, testAdminPassword)
 	resp := doRequest(t, http.MethodGet, "/admin/links/999999999", nil, token)
-	defer resp.Body.Close()
-	assertStatus(t, resp, http.StatusNotFound)
+	assertStatusAndClose(t, resp, http.StatusNotFound)
 }
 
 func TestRedirect_Active(t *testing.T) {
@@ -185,8 +182,7 @@ func TestRedirect_Active(t *testing.T) {
 	t.Cleanup(func() { deleteLink(t, token, id) })
 
 	resp := doRequestNoRedirect(t, http.MethodGet, "/"+code, nil, "")
-	defer resp.Body.Close()
-	assertStatus(t, resp, http.StatusFound)
+	assertStatusAndClose(t, resp, http.StatusFound)
 
 	location := resp.Header.Get("Location")
 	if location != originURL {
@@ -196,8 +192,7 @@ func TestRedirect_Active(t *testing.T) {
 
 func TestRedirect_NotFound(t *testing.T) {
 	resp := doRequestNoRedirect(t, http.MethodGet, "/zz_no_such_code_xyz", nil, "")
-	defer resp.Body.Close()
-	assertStatus(t, resp, http.StatusNotFound)
+	assertStatusAndClose(t, resp, http.StatusNotFound)
 }
 
 func TestRedirect_Disabled(t *testing.T) {
@@ -210,12 +205,10 @@ func TestRedirect_Disabled(t *testing.T) {
 	patchResp := doRequest(t, http.MethodPatch, fmt.Sprintf("/admin/links/%d", id), map[string]any{
 		"status": 2,
 	}, token)
-	assertStatus(t, patchResp, http.StatusOK)
-	patchResp.Body.Close()
+	assertStatusAndClose(t, patchResp, http.StatusOK)
 
 	resp := doRequestNoRedirect(t, http.MethodGet, "/"+code, nil, "")
-	defer resp.Body.Close()
-	assertStatus(t, resp, http.StatusForbidden)
+	assertStatusAndClose(t, resp, http.StatusForbidden)
 }
 
 func TestRedirect_Expired(t *testing.T) {
@@ -230,6 +223,5 @@ func TestRedirect_Expired(t *testing.T) {
 	dbExec(t, "UPDATE short_link SET expire_at = '2020-01-01 00:00:00' WHERE id = ?", id)
 
 	redirectResp := doRequestNoRedirect(t, http.MethodGet, "/"+code, nil, "")
-	defer redirectResp.Body.Close()
-	assertStatus(t, redirectResp, http.StatusGone)
+	assertStatusAndClose(t, redirectResp, http.StatusGone)
 }

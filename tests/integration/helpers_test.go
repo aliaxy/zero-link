@@ -22,6 +22,13 @@ var noRedirectHTTPClient = &http.Client{
 	},
 }
 
+func closeResource(t *testing.T, resource io.Closer) {
+	t.Helper()
+	if err := resource.Close(); err != nil {
+		t.Errorf("close %T: %v", resource, err)
+	}
+}
+
 // doLogin calls POST /admin/login and returns the JWT token.
 // It fails the test immediately if the response is not 200 or token is empty.
 func doLogin(t *testing.T, username, password string) string {
@@ -30,7 +37,7 @@ func doLogin(t *testing.T, username, password string) string {
 		"username": username,
 		"password": password,
 	}, "")
-	defer resp.Body.Close()
+	defer closeResource(t, resp.Body)
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
 		t.Fatalf("doLogin: status %d, body: %s", resp.StatusCode, body)
@@ -116,15 +123,22 @@ func assertStatus(t *testing.T, resp *http.Response, want int) {
 	t.Helper()
 	if resp.StatusCode != want {
 		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		closeResource(t, resp.Body)
 		t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, want, body)
 	}
+}
+
+// assertStatusAndClose is for callers that need no response body.
+func assertStatusAndClose(t *testing.T, resp *http.Response, want int) {
+	t.Helper()
+	assertStatus(t, resp, want)
+	closeResource(t, resp.Body)
 }
 
 // decodeJSON decodes the response body into v and closes the body.
 func decodeJSON(t *testing.T, resp *http.Response, v any) {
 	t.Helper()
-	defer resp.Body.Close()
+	defer closeResource(t, resp.Body)
 	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
 		t.Fatalf("decodeJSON: %v", err)
 	}
@@ -140,18 +154,18 @@ func createLink(t *testing.T, token, originURL string) (id int64, code string) {
 	assertStatus(t, resp, http.StatusOK)
 	var envelope struct {
 		Data struct {
-			Id   int64  `json:"id"`
+			ID   int64  `json:"id"`
 			Code string `json:"code"`
 		} `json:"data"`
 	}
 	decodeJSON(t, resp, &envelope)
-	if envelope.Data.Id == 0 {
+	if envelope.Data.ID == 0 {
 		t.Fatal("createLink: id is 0")
 	}
 	if envelope.Data.Code == "" {
 		t.Fatal("createLink: code is empty")
 	}
-	return envelope.Data.Id, envelope.Data.Code
+	return envelope.Data.ID, envelope.Data.Code
 }
 
 // deleteLink calls DELETE /admin/links/:id.
@@ -160,7 +174,7 @@ func createLink(t *testing.T, token, originURL string) (id int64, code string) {
 func deleteLink(t *testing.T, token string, id int64) {
 	t.Helper()
 	resp := doRequest(t, http.MethodDelete, fmt.Sprintf("/admin/links/%d", id), nil, token)
-	defer resp.Body.Close()
+	defer closeResource(t, resp.Body)
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNotFound {
 		body, _ := io.ReadAll(resp.Body)
 		t.Errorf("deleteLink %d: status %d, body: %s", id, resp.StatusCode, body)
@@ -176,7 +190,7 @@ func dbExec(t *testing.T, query string, args ...any) {
 		t.Errorf("dbExec open: %v", err)
 		return
 	}
-	defer db.Close()
+	defer closeResource(t, db)
 	if _, err := db.Exec(query, args...); err != nil {
 		t.Errorf("dbExec %q: %v", query, err)
 	}

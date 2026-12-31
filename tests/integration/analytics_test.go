@@ -23,8 +23,7 @@ func TestAnalytics_RecordVisitAndStats(t *testing.T) {
 
 	// Trigger redirect → AnalyticsMiddleware fires an async goroutine → RecordVisit gRPC.
 	redirectResp := doRequestNoRedirect(t, http.MethodGet, "/"+code, nil, "")
-	redirectResp.Body.Close()
-	assertStatus(t, redirectResp, http.StatusFound)
+	assertStatusAndClose(t, redirectResp, http.StatusFound)
 
 	// Poll stats until PV ≥ 1 or 8s deadline.
 	// The AnalyticsMiddleware goroutine has a 3s context timeout; 8s gives
@@ -75,7 +74,7 @@ func TestAnalytics_MultipleRedirects(t *testing.T) {
 	// Fire 3 redirects.
 	for range 3 {
 		resp := doRequestNoRedirect(t, http.MethodGet, "/"+code, nil, "")
-		resp.Body.Close()
+		closeResource(t, resp.Body)
 	}
 
 	today := time.Now().UTC().Format("2006-01-02")

@@ -52,7 +52,7 @@ func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
 }
 
-func runTests(m *testing.M) int {
+func runTests(m *testing.M) (exitCode int) {
 	if os.Getenv("INTEGRATION_SKIP") == "true" {
 		fmt.Println("integration: skipped via INTEGRATION_SKIP=true")
 		return 0
@@ -81,7 +81,14 @@ func runTests(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, "integration: MkdirTemp:", err)
 		return 1
 	}
-	defer os.RemoveAll(tmpDir)
+	defer func() {
+		if err := os.RemoveAll(tmpDir); err != nil {
+			fmt.Fprintln(os.Stderr, "integration: remove temporary configs:", err)
+			if exitCode == 0 {
+				exitCode = 1
+			}
+		}
+	}()
 
 	rpcConf, apiConf := writeTempConfigs(tmpDir, rpcPort, apiPort)
 
@@ -113,9 +120,14 @@ func runTests(m *testing.M) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	pingErr := db.PingContext(ctx)
 	cancel()
-	db.Close()
+	closeErr := db.Close()
 	if pingErr != nil {
 		fmt.Fprintln(os.Stderr, "integration: DB not reachable:", pingErr)
+	}
+	if closeErr != nil {
+		fmt.Fprintln(os.Stderr, "integration: close DB:", closeErr)
+	}
+	if pingErr != nil || closeErr != nil {
 		return 1
 	}
 
@@ -144,8 +156,8 @@ func getFreePort() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port, nil
+	port := l.Addr().(*net.TCPAddr).Port
+	return port, l.Close()
 }
 
 // findRepoRoot walks up from cwd until it finds the go.mod declaring
@@ -158,7 +170,7 @@ func findRepoRoot() (string, error) {
 	for {
 		data, err := os.ReadFile(dir + "/go.mod")
 		if err == nil {
-			for _, line := range strings.Split(string(data), "\n") {
+			for line := range strings.SplitSeq(string(data), "\n") {
 				if strings.TrimSpace(line) == "module github.com/aliaxy/zero-link" {
 					return dir, nil
 				}
@@ -274,8 +286,7 @@ func waitForTCP(addr string, timeout time.Duration) error {
 	for time.Now().Before(deadline) {
 		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
 		if err == nil {
-			conn.Close()
-			return nil
+			return conn.Close()
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -289,7 +300,9 @@ func waitForHTTP(url string, timeout time.Duration) error {
 	for time.Now().Before(deadline) {
 		resp, err := noRedirectHTTPClient.Get(url)
 		if err == nil {
-			resp.Body.Close()
+			if err := resp.Body.Close(); err != nil {
+				return fmt.Errorf("close readiness response: %w", err)
+			}
 			if resp.StatusCode == 200 {
 				return nil
 			}

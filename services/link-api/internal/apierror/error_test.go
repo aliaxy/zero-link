@@ -2,12 +2,23 @@ package apierror
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+func TestErrorHandlerMapsWrappedJSONSyntaxError(t *testing.T) {
+	err := fmt.Errorf("decode body: %w", &json.SyntaxError{Offset: 1})
+	code, body := ErrorHandler(t.Context(), err)
+	envelope, ok := body.(ErrorEnvelope)
+	if code != http.StatusBadRequest || !ok || envelope.Code != "BAD_REQUEST" {
+		t.Fatalf("got status %d, body %#v", code, body)
+	}
+}
 
 func TestErrorHandlerMapsGRPCErrors(t *testing.T) {
 	tests := []struct {
