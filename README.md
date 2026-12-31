@@ -74,6 +74,10 @@ Validate the current repository:
 make test
 ```
 
+With a local Docker daemon, `make test-e2e` builds both services and runs the HTTP suite
+against disposable MySQL and Redis containers. No Compose stack, local configuration files
+or manual migrations are required. See the [runner notes](docs/adr/0002-integration-runner.md).
+
 ## Documentation
 
 Start with:

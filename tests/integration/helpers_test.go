@@ -4,23 +4,18 @@ package integration_test
 
 import (
 	"bytes"
-	"database/sql"
+	"crypto/rand"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/aliaxy/zero-link/tests/internal/testenv"
 )
 
-// noRedirectHTTPClient never follows 302 redirects.
-// Used for waitForHTTP and for redirect-path tests.
-var noRedirectHTTPClient = &http.Client{
-	Timeout: 10 * time.Second,
-	CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-		return http.ErrUseLastResponse
-	},
-}
+// All requests must stay on the local API, including redirects and bearer tokens.
+var httpClient = testenv.LocalHTTPClient(10 * time.Second)
 
 func closeResource(t *testing.T, resource io.Closer) {
 	t.Helper()
@@ -37,35 +32,28 @@ func doLogin(t *testing.T, username, password string) string {
 		"username": username,
 		"password": password,
 	}, "")
-	defer closeResource(t, resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("doLogin: status %d, body: %s", resp.StatusCode, body)
-	}
+	assertStatus(t, resp, http.StatusOK)
 	var envelope struct {
 		Data struct {
-			Token string `json:"token"`
+			AccessToken  string `json:"access_token"`
+			RefreshToken string `json:"refresh_token"`
 		} `json:"data"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
-		t.Fatalf("doLogin: decode: %v", err)
+	decodeJSON(t, resp, &envelope)
+	if envelope.Data.AccessToken == "" || envelope.Data.RefreshToken == "" {
+		t.Fatal("doLogin: missing access or refresh token")
 	}
-	if envelope.Data.Token == "" {
-		t.Fatal("doLogin: empty token in response")
-	}
-	return envelope.Data.Token
+	return envelope.Data.AccessToken
 }
 
-// doRequest sends an HTTP request to apiBase+path using the default client
-// (follows redirects). body is JSON-encoded when non-nil; token sets Bearer auth.
-// The response body is NOT closed — caller must close it.
+// doRequest returns a response whose body must be closed by the caller.
 func doRequest(t *testing.T, method, path string, body any, token string) *http.Response {
 	t.Helper()
 	var reqBody io.Reader
 	if body != nil {
 		reqBody = mustJSON(t, body)
 	}
-	req, err := http.NewRequest(method, apiBase+path, reqBody)
+	req, err := http.NewRequestWithContext(suiteCtx, method, apiBase+path, reqBody)
 	if err != nil {
 		t.Fatalf("doRequest: NewRequest: %v", err)
 	}
@@ -75,36 +63,15 @@ func doRequest(t *testing.T, method, path string, body any, token string) *http.
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		t.Fatalf("doRequest %s %s: %v", method, path, err)
 	}
 	return resp
 }
 
-// doRequestNoRedirect is identical to doRequest but uses noRedirectHTTPClient.
-// Use for GET /:code tests where the 302 must not be auto-followed.
-func doRequestNoRedirect(t *testing.T, method, path string, body any, token string) *http.Response {
-	t.Helper()
-	var reqBody io.Reader
-	if body != nil {
-		reqBody = mustJSON(t, body)
-	}
-	req, err := http.NewRequest(method, apiBase+path, reqBody)
-	if err != nil {
-		t.Fatalf("doRequestNoRedirect: NewRequest: %v", err)
-	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	resp, err := noRedirectHTTPClient.Do(req)
-	if err != nil {
-		t.Fatalf("doRequestNoRedirect %s %s: %v", method, path, err)
-	}
-	return resp
+func uniqueURL(scenario string) string {
+	return "https://example.com/" + scenario + "-" + rand.Text()
 }
 
 // mustJSON encodes v to JSON and returns an io.Reader.
@@ -118,13 +85,12 @@ func mustJSON(t *testing.T, v any) io.Reader {
 }
 
 // assertStatus fails the test if resp.StatusCode != want.
-// It reads and closes the body before failing so the error message is useful.
+// It closes the body on failure without logging potentially sensitive content.
 func assertStatus(t *testing.T, resp *http.Response, want int) {
 	t.Helper()
 	if resp.StatusCode != want {
-		body, _ := io.ReadAll(resp.Body)
 		closeResource(t, resp.Body)
-		t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, want, body)
+		t.Fatalf("status = %d, want %d", resp.StatusCode, want)
 	}
 }
 
@@ -168,30 +134,15 @@ func createLink(t *testing.T, token, originURL string) (id int64, code string) {
 	return envelope.Data.ID, envelope.Data.Code
 }
 
-// deleteLink calls DELETE /admin/links/:id.
-// 404 is treated as success — the link was already deleted (e.g. the test
-// exercised the delete step itself and the cleanup fires a second time).
-func deleteLink(t *testing.T, token string, id int64) {
+// Backdate an unvisited link. All other mutations go through the API.
+func backdateLink(t *testing.T, id int64) {
 	t.Helper()
-	resp := doRequest(t, http.MethodDelete, fmt.Sprintf("/admin/links/%d", id), nil, token)
-	defer closeResource(t, resp.Body)
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNotFound {
-		body, _ := io.ReadAll(resp.Body)
-		t.Errorf("deleteLink %d: status %d, body: %s", id, resp.StatusCode, body)
-	}
-}
-
-// dbExec opens a raw DB connection, runs the query, and closes the connection.
-// Used for analytics data cleanup (no HTTP endpoint for visit_event / link_daily_stat).
-func dbExec(t *testing.T, query string, args ...any) {
-	t.Helper()
-	db, err := sql.Open("mysql", testDSN())
+	const query = "UPDATE short_link SET expire_at = '2020-01-01 00:00:00' WHERE id = ?"
+	result, err := fixturesDB.ExecContext(suiteCtx, query, id)
 	if err != nil {
-		t.Errorf("dbExec open: %v", err)
-		return
+		t.Fatalf("backdate link: %v", err)
 	}
-	defer closeResource(t, db)
-	if _, err := db.Exec(query, args...); err != nil {
-		t.Errorf("dbExec %q: %v", query, err)
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		t.Fatalf("backdate link: rows=%d, err=%v", n, err)
 	}
 }

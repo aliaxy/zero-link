@@ -79,16 +79,17 @@ MySQL/Redis chain. They are guarded by `//go:build integration` and run with:
 make test-e2e
 ```
 
-Prerequisites: `make infra-up && make migrate-up`.
-
-`TestMain` starts both services as OS subprocesses (`go run ./services/link-rpc` and `go run ./services/link-api`) on
-dynamically allocated ports, waits for readiness, then runs all tests in the package. On teardown the subprocess tree is
-killed via process group (`Setpgid + SIGKILL`) to prevent pipe-close hangs.
+The suite requires a local Docker daemon. `TestMain` builds each service once and provisions
+a fresh MySQL and Redis pair with repository migrations. The [runner](adr/0002-integration-runner.md)
+checks the temporary configurations, starts RPC and API on separate loopback ports and waits for
+HTTP 200 from `/readyz` and positive API and RPC health counters on run-specific paths. A separate supervisor
+owns the services and stores. It stops API then RPC and removes the temporary directory and
+stores even if the test process exits without running its deferred cleanup. Compose remains available for manual smoke tests.
 
 Implemented scenarios:
 
 - `GET /healthz` and `GET /readyz` return `{status:"ok"}`.
-- `POST /admin/login` succeeds with the migration-seeded admin and returns a JWT.
+- `POST /admin/login` returns nonempty access and refresh tokens. Only the access token is sent as a bearer token.
 - `POST /admin/login` returns 401 with `UNAUTHENTICATED` code on wrong password.
 - `GET /admin/profile` returns the authenticated admin's username.
 - All seven management endpoints return 401 without a token.
@@ -203,7 +204,7 @@ Documentation and smoke assets are accepted when:
 Before implementation is considered ready:
 
 - Unit tests pass.
-- Integration tests pass with local Compose dependencies.
+- Integration tests pass with isolated stores and no running Compose stack.
 - Management scenarios cover authenticated and unauthenticated access.
 - Administrator scenarios cover login, invalid credentials, inactive administrators, JWT creation, JWT validation, and
   profile retrieval.

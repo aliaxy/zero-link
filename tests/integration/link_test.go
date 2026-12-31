@@ -11,7 +11,7 @@ import (
 func TestLogin_Success(t *testing.T) {
 	token := doLogin(t, testAdminUsername, testAdminPassword)
 	if len(token) < 10 {
-		t.Fatalf("token looks invalid: %q", token)
+		t.Fatal("token looks invalid")
 	}
 }
 
@@ -72,11 +72,10 @@ func TestAuth_Required(t *testing.T) {
 
 func TestLink_FullCRUD(t *testing.T) {
 	token := doLogin(t, testAdminUsername, testAdminPassword)
-	originURL := "https://example.com/crud-" + uniqueName(t)
+	originURL := uniqueURL("crud")
 
 	// CREATE
 	id, code := createLink(t, token, originURL)
-	t.Cleanup(func() { deleteLink(t, token, id) })
 
 	if len(code) != 6 {
 		t.Fatalf("auto-generated code length = %d, want 6", len(code))
@@ -131,7 +130,7 @@ func TestLink_FullCRUD(t *testing.T) {
 	}
 
 	// UPDATE — change origin URL and title
-	newURL := "https://example.com/updated-" + uniqueName(t)
+	newURL := uniqueURL("updated")
 	{
 		resp := doRequest(t, http.MethodPatch, fmt.Sprintf("/admin/links/%d", id), map[string]string{
 			"origin_url": newURL,
@@ -153,7 +152,7 @@ func TestLink_FullCRUD(t *testing.T) {
 		}
 	}
 
-	// DELETE (t.Cleanup above also deletes; this verifies the response shape)
+	// DELETE
 	{
 		resp := doRequest(t, http.MethodDelete, fmt.Sprintf("/admin/links/%d", id), nil, token)
 		assertStatus(t, resp, http.StatusOK)
@@ -177,11 +176,10 @@ func TestLink_NotFound(t *testing.T) {
 
 func TestRedirect_Active(t *testing.T) {
 	token := doLogin(t, testAdminUsername, testAdminPassword)
-	originURL := "https://go.dev/redirect-active-" + uniqueName(t)
-	id, code := createLink(t, token, originURL)
-	t.Cleanup(func() { deleteLink(t, token, id) })
+	originURL := uniqueURL("redirect-active")
+	_, code := createLink(t, token, originURL)
 
-	resp := doRequestNoRedirect(t, http.MethodGet, "/"+code, nil, "")
+	resp := doRequest(t, http.MethodGet, "/"+code, nil, "")
 	assertStatusAndClose(t, resp, http.StatusFound)
 
 	location := resp.Header.Get("Location")
@@ -191,15 +189,14 @@ func TestRedirect_Active(t *testing.T) {
 }
 
 func TestRedirect_NotFound(t *testing.T) {
-	resp := doRequestNoRedirect(t, http.MethodGet, "/zz_no_such_code_xyz", nil, "")
+	resp := doRequest(t, http.MethodGet, "/zz_no_such_code_xyz", nil, "")
 	assertStatusAndClose(t, resp, http.StatusNotFound)
 }
 
 func TestRedirect_Disabled(t *testing.T) {
 	token := doLogin(t, testAdminUsername, testAdminPassword)
-	originURL := "https://example.com/disabled-" + uniqueName(t)
+	originURL := uniqueURL("disabled")
 	id, code := createLink(t, token, originURL)
-	t.Cleanup(func() { deleteLink(t, token, id) })
 
 	// Disable the link via PATCH status=2.
 	patchResp := doRequest(t, http.MethodPatch, fmt.Sprintf("/admin/links/%d", id), map[string]any{
@@ -207,7 +204,7 @@ func TestRedirect_Disabled(t *testing.T) {
 	}, token)
 	assertStatusAndClose(t, patchResp, http.StatusOK)
 
-	resp := doRequestNoRedirect(t, http.MethodGet, "/"+code, nil, "")
+	resp := doRequest(t, http.MethodGet, "/"+code, nil, "")
 	assertStatusAndClose(t, resp, http.StatusForbidden)
 }
 
@@ -217,11 +214,10 @@ func TestRedirect_Expired(t *testing.T) {
 	// a past timestamp at creation time. Instead, create without expiry and then
 	// backdate directly in the DB — the Redis cache has no entry for this code
 	// yet (never resolved), so the next FindOneByCode reads from DB.
-	id, code := createLink(t, token, "https://example.com/expired-"+uniqueName(t))
-	t.Cleanup(func() { deleteLink(t, token, id) })
+	id, code := createLink(t, token, uniqueURL("expired"))
 
-	dbExec(t, "UPDATE short_link SET expire_at = '2020-01-01 00:00:00' WHERE id = ?", id)
+	backdateLink(t, id)
 
-	redirectResp := doRequestNoRedirect(t, http.MethodGet, "/"+code, nil, "")
+	redirectResp := doRequest(t, http.MethodGet, "/"+code, nil, "")
 	assertStatusAndClose(t, redirectResp, http.StatusGone)
 }

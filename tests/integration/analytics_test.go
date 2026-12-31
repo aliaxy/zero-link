@@ -11,23 +11,15 @@ import (
 
 func TestAnalytics_RecordVisitAndStats(t *testing.T) {
 	token := doLogin(t, testAdminUsername, testAdminPassword)
-	originURL := "https://example.com/analytics-" + uniqueName(t)
+	originURL := uniqueURL("analytics")
 	id, code := createLink(t, token, originURL)
 
-	// Register cleanups in LIFO order: analytics rows first, then the link.
-	t.Cleanup(func() {
-		dbExec(t, "DELETE FROM visit_event WHERE link_id = ?", id)
-		dbExec(t, "DELETE FROM link_daily_stat WHERE link_id = ?", id)
-	})
-	t.Cleanup(func() { deleteLink(t, token, id) })
-
 	// Trigger redirect → AnalyticsMiddleware fires an async goroutine → RecordVisit gRPC.
-	redirectResp := doRequestNoRedirect(t, http.MethodGet, "/"+code, nil, "")
+	redirectResp := doRequest(t, http.MethodGet, "/"+code, nil, "")
 	assertStatusAndClose(t, redirectResp, http.StatusFound)
 
 	// Poll stats until PV ≥ 1 or 8s deadline.
-	// The AnalyticsMiddleware goroutine has a 3s context timeout; 8s gives
-	// room for go compilation overhead and slow CI machines.
+	// The worker has a 3s RPC deadline after dequeue. Allow time for queueing.
 	today := time.Now().UTC().Format("2006-01-02")
 	statsURL := fmt.Sprintf("/admin/links/%d/stats?from=%s&to=%s", id, today, today)
 
@@ -62,19 +54,13 @@ func TestAnalytics_RecordVisitAndStats(t *testing.T) {
 
 func TestAnalytics_MultipleRedirects(t *testing.T) {
 	token := doLogin(t, testAdminUsername, testAdminPassword)
-	originURL := "https://example.com/analytics-multi-" + uniqueName(t)
+	originURL := uniqueURL("analytics-multi")
 	id, code := createLink(t, token, originURL)
-
-	t.Cleanup(func() {
-		dbExec(t, "DELETE FROM visit_event WHERE link_id = ?", id)
-		dbExec(t, "DELETE FROM link_daily_stat WHERE link_id = ?", id)
-	})
-	t.Cleanup(func() { deleteLink(t, token, id) })
 
 	// Fire 3 redirects.
 	for range 3 {
-		resp := doRequestNoRedirect(t, http.MethodGet, "/"+code, nil, "")
-		closeResource(t, resp.Body)
+		resp := doRequest(t, http.MethodGet, "/"+code, nil, "")
+		assertStatusAndClose(t, resp, http.StatusFound)
 	}
 
 	today := time.Now().UTC().Format("2006-01-02")
@@ -109,8 +95,7 @@ func TestAnalytics_MultipleRedirects(t *testing.T) {
 
 func TestAnalytics_NoStatsForNewLink(t *testing.T) {
 	token := doLogin(t, testAdminUsername, testAdminPassword)
-	id, _ := createLink(t, token, "https://example.com/no-stats-"+uniqueName(t))
-	t.Cleanup(func() { deleteLink(t, token, id) })
+	id, _ := createLink(t, token, uniqueURL("no-stats"))
 
 	today := time.Now().UTC().Format("2006-01-02")
 	statsURL := fmt.Sprintf("/admin/links/%d/stats?from=%s&to=%s", id, today, today)

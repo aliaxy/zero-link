@@ -90,7 +90,7 @@ Run unit tests:
 make test
 ```
 
-Run full-stack integration tests (requires `make infra-up && make migrate-up` first):
+Run full-stack integration tests with a local Docker daemon. The suite provisions and migrates its own stores:
 
 ```bash
 make test-e2e

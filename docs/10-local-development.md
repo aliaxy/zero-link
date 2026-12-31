@@ -92,13 +92,16 @@ make migrate-down
 make run-rpc
 make run-api
 make test
-make test-e2e          # full-stack integration tests (requires infra-up + migrate-up)
+make test-e2e          # isolated HTTP suite (local Docker daemon)
 make test-integration  # all integration-tagged tests across the repo
 make web-install
 make web-dev
 make web-build
 make web-preview
 ```
+
+The HTTP suite starts its own containers, runs migrations and builds temporary service binaries.
+It ignores development store addresses. See the [integration runner](adr/0002-integration-runner.md).
 
 `make run-rpc` starts the RPC service with `etc/link-rpc.local.yaml`.
 `make run-api` starts the API service with `etc/link-api.local.yaml`.

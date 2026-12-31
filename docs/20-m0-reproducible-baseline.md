@@ -1,6 +1,6 @@
 # M0 · Reproducible engineering baseline
 
-**Status** — Planned against `ed37de4`. M0-01 has been verified independently. The commands below
+**Status** — Planned against `ed37de4`. M0-01 merged in `3cc82d2`. The commands below
 describe the intended result of each task. See the [delivery plan](19-evolution-implementation-plan.md)
 for workflow and later milestones, and the [design notes](18-optimization-and-agent-evolution.md)
 for the business problems that motivate the baseline.
@@ -17,8 +17,8 @@ and a link to the sanitized evidence. Each row is a separate task branch.
 
 | Done | Task                                                        | Depends on          | Branch                       | Deliverable                                                                                      |
 | ---- | ----------------------------------------------------------- | ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------ |
-| [ ]  | [M0-01](#m0-01-isolate-the-stores)                          | Existing migrations | `feat/integration-isolation` | [Disposable stores and local verification](adr/0001-isolated-test-stores.md#evidence-and-review) |
-| [ ]  | [M0-02](#m0-02-repair-the-integration-runner)               | 01                  | `fix/integration-contracts`  | Working suite against compiled services                                                          |
+| [x]  | [M0-01](#m0-01-isolate-the-stores)                          | Existing migrations | `feat/integration-isolation` | [Disposable stores and local verification](adr/0001-isolated-test-stores.md#evidence-and-review) |
+| [ ]  | [M0-02](#m0-02-repair-the-integration-runner)               | 01                  | `fix/integration-contracts`  | [Compiled services and runner evidence](adr/0002-integration-runner.md)                          |
 | [ ]  | [M0-03](#m0-03-verify-the-business-flow-and-test-execution) | 02                  | `chore/integration-runner`   | One-link transcript and test execution checks                                                    |
 | [ ]  | [M0-04](#m0-04-run-ci-on-github-actions)                    | 03                  | `ci/github-actions`          | Verified PR and main checks                                                                      |
 | [ ]  | [M0-05](#m0-05-build-the-benchmark-harness)                 | 01, 02              | `chore/benchmark`            | Versioned k6 workload and collector                                                              |
@@ -38,9 +38,8 @@ These are static findings. Capture observed failures separately when the isolate
 | [Redirect](../tests/integration/link_test.go) and [statistics tests](../tests/integration/analytics_test.go) use different links.                                                                                          | Existing tests cannot demonstrate the complete lifecycle of one link.                                                                                                                                                     |
 | [devenv tasks](../devenv/tasks.nix) combine builds and run some checks conditionally.                                                                                                                                      | CI needs explicit job boundaries and execution evidence independent of caches.                                                                                                                                            |
 
-**Safe starting point** — Until M0-02 replaces the old runner, avoid running the existing integration
-suite against developer stores. Test M0-01 independently. Keep Compose for day-to-day development and
-deployment. Neither Compose stack supplies data to the new suite or benchmark.
+**Isolation boundary** — Keep Compose for day-to-day development and deployment.
+Neither Compose stack supplies data to the HTTP suite or benchmark.
 
 ## Command contract
 

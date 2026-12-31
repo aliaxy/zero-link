@@ -57,15 +57,24 @@ test:
 		echo "No Go packages yet; skeleton foundation is ready."; \
 	fi
 
+# Leave room for cold builds, pulls and teardown. The runner bounds each phase separately.
+# The store tests acquire five pairs in sequence. Each debug hold adds up to 5m.
+INTEGRATION_TIMEOUT := 20m
+ifneq ($(filter-out 0s 0,$(ZERO_LINK_TEST_DEBUG_HOLD)),)
+ifeq ($(CI),)
+INTEGRATION_TIMEOUT := 65m
+endif
+endif
+
 test-integration:
 	@if $(FIND_GO_FILES) | grep -q .; then \
-		$(GO_ENV) $(GO) test -tags=integration ./...; \
+		$(GO_ENV) $(GO) test -count=1 -timeout $(INTEGRATION_TIMEOUT) -tags=integration ./...; \
 	else \
 		echo "No Go integration packages yet; skeleton foundation is ready."; \
 	fi
 
 test-e2e:
-	$(GO_ENV) $(GO) test -tags=integration -v -timeout 120s ./tests/integration/...
+	$(GO_ENV) $(GO) test -tags=integration -count=1 -v -timeout 20m ./tests/integration/...
 
 lint:
 	GOCACHE=$(CURDIR)/.cache/go-build GOLANGCI_LINT_CACHE=$(CURDIR)/.cache/golangci-lint golangci-lint run ./...
