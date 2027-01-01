@@ -11,7 +11,7 @@ Visitor / Admin Browser
         v
      link-api
   HTTP, auth, validation,
-  redirect route, UI assets
+  redirect route, visit queue
         |
         v
      link-rpc
@@ -30,7 +30,8 @@ Responsibilities:
 
 - Expose management HTTP APIs.
 - Expose `GET /{code}` redirect route.
-- Serve or proxy the simple management UI.
+- Use Redis directly for login and redirect quotas and refresh sessions.
+- Queue visit jobs after HTTP 302 responses.
 - Validate HTTP request shape.
 - Apply administrator authentication middleware.
 - Translate domain errors into HTTP responses.
@@ -66,8 +67,8 @@ Responsibilities:
 
 - Cache short-code resolution data.
 - Hold rate-limit counters.
-- Optionally support UV de-duplication.
-- Optionally buffer visit events in a later iteration.
+- Store refresh-token hashes and per-admin sets.
+- Publish code creation notifications to RPC instances.
 
 ### Management UI
 
@@ -77,7 +78,7 @@ Responsibilities:
 - Call management HTTP APIs.
 - Show validation and operation errors clearly.
 
-The first UI should stay small and can be served by `link-api`.
+Serve the Vue SPA separately. Its legacy single-token store needs the [M1 session update](21-m0-verification.md).
 
 ## Local Development Architecture
 
@@ -88,16 +89,13 @@ The first UI should stay small and can be served by `link-api`.
 
 ## Deployment Architecture
 
-After core behavior is stable:
-
-- Add Dockerfiles for `link-api` and `link-rpc`.
-- Add a full `docker-compose.yml` containing MySQL, Redis, RPC, API, and UI.
-- Compose-internal config uses service names such as `mysql`, `redis`, and `link-rpc`.
-- MySQL data uses a named volume.
+[Full Compose](11-deployment-design.md) provides MySQL, Redis, a one-shot migration
+job, RPC, API and Jaeger. The API calls `link-rpc:9090`. The two Go services
+configure OTLP/gRPC export to Jaeger. Neither image bundles the SPA.
 
 ## Service Discovery
 
-The first stage should not require etcd. Local development can use direct RPC targets to reduce moving parts.
+Development and full Compose use direct RPC targets.
 
 When the system needs multiple RPC instances or dynamic discovery, introduce the go-zero standard service discovery path
 with etcd and document the migration.

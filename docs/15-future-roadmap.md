@@ -57,7 +57,7 @@ explain the trade-offs and interview demo. The items below remain a backlog.
 
 ## Operations
 
-- Deployment automation beyond the CI checks planned for M0.
+- Deployment automation beyond the [current CI checks](adr/0004-github-actions.md).
 - Automated vulnerability scanning.
 - Grafana dashboards based on Stage 7 foundational metrics (`zerolink_redirect_requests_total`,
   `zerolink_analytics_events_total`) and go-zero built-in HTTP/gRPC latency metrics.
@@ -70,6 +70,6 @@ explain the trade-offs and interview demo. The items below remain a backlog.
 
 - Introduce etcd for go-zero service discovery when multi-instance RPC deployment is needed.
 - Split analytics into a separate service when event volume grows.
-- Add a dedicated frontend deployment if the management UI grows beyond a simple embedded admin.
+- Automate deployment of the separately built admin SPA.
 - Add read replicas if MySQL read load becomes a bottleneck.
 - Persist the cuckoo filter to disk or Redis on shutdown and restore on startup to avoid a cold-load period after restarts.

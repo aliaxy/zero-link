@@ -1,152 +1,84 @@
 # Deployment Design
 
-## Deployment Stages
+## Choose the stack
 
-### Stage 1: Local-First Development
-
-- MySQL and Redis run through `deploy/docker-compose.infra.yml`.
-- `link-api` and `link-rpc` run as local Go processes.
-- This is the default development and test workflow.
-
-### Stage 2: Server Process Deployment
-
-- MySQL and Redis can still run through Compose or managed services.
-- Go services run as system processes or supervised services.
-- Config points to the chosen dependency endpoints.
-
-### Stage 3: Full Docker Compose Deployment
-
-- MySQL.
-- Redis.
-- `link-rpc`.
-- `link-api`.
-- Management UI assets or UI service.
-
-This stage is added after core behavior is stable locally.
-
-## Full Compose Layout
-
-Services:
-
-- `mysql`
-- `redis`
-- `link-rpc`
-- `link-api`
-- optional `adminer`
-
-Networking:
-
-- API exposes the public HTTP port.
-- RPC is internal to the Compose network.
-- MySQL and Redis are internal unless local debugging requires exposed ports.
-- Prometheus metrics endpoints (port 9100 for link-api, port 9101 for link-rpc) should be reachable by a Prometheus
-  scraper or remain internal; do not expose them publicly.
-- Structured logs from both services are JSON-formatted (go-zero logx); route to a log aggregator in production
-  deployments.
-
-## Configuration Differences
-
-Local development:
-
-- MySQL host: `127.0.0.1`
-- Redis host: `127.0.0.1`
-- RPC target: local host and port.
-
-Compose deployment:
-
-- MySQL host: `mysql`
-- Redis host: `redis`
-- RPC target: `link-rpc:{port}` or service discovery target.
-
-## Data Persistence
-
-- MySQL uses a named volume.
-- Redis persistence is optional in the first stage because Redis is a cache.
-- If Redis is later used as an event buffer, persistence requirements must be revisited.
-
-## Startup Order
-
-1. MySQL.
-2. Redis.
-3. Migrations.
-4. `link-rpc`.
-5. `link-api`.
-6. Management UI if separate.
-
-Readiness checks, not startup order alone, determine whether traffic can be served.
-
-## Rollback Considerations
-
-- Application rollback is straightforward when schema remains backward-compatible.
-- Destructive database migrations require explicit rollback scripts and review.
-- Cache can be cleared safely because MySQL is authoritative.
+For host development, [infrastructure Compose](../deploy/docker-compose.infra.yml)
+publishes only MySQL and Redis on loopback. Follow [local development](10-local-development.md)
+for migrations and host services. The isolated E2E and benchmark runners provision
+their own stores. Neither uses a persistent Compose project.
 
 ## Stage 9 Implementation
 
-Stage 9 delivers the full Docker Compose stack. The files are:
-
-- `services/link-api/Dockerfile` — multi-stage build for link-api
-- `services/link-rpc/Dockerfile` — multi-stage build for link-rpc
-- `etc/link-api.compose.yaml` — Compose-specific service config
-- `etc/link-rpc.compose.yaml` — Compose-specific service config
-- `.env.compose.example` — all env vars the Compose stack consumes
-- `deploy/docker-compose.yml` — full application and infrastructure Compose file
-
-### Service Topology
-
-Startup dependency chain enforced by `depends_on` conditions:
-
-```text
-mysql (healthy) ──┐
-                  ├── migrate (completed) ──┐
-redis (healthy) ──┘                        ├── link-rpc (healthy) ── link-api
-                  └───────────────────────┘
-```
-
-### Configuration Approach
-
-go-zero's `conf.MustLoad` calls `os.ExpandEnv` on the config file at startup, which expands `${VAR}` references from the
-container environment. The Compose config files (`etc/link-api.compose.yaml`, `etc/link-rpc.compose.yaml`) are baked
-into the Docker images using `${VAR}` placeholders.
-
-The `docker-compose.yml` `environment:` block resolves defaults with Docker Compose's `${VAR:-default}` syntax before
-passing values to containers. This cleanly separates default resolution (Compose) from env var expansion (go-zero).
-
-Secrets (`LINK_API_AUTH_SECRET`, `LINK_RPC_IP_SALT`) have no defaults and must be set in `.env`.
+[Full Compose](../deploy/docker-compose.yml) runs six services in project `zero-link`.
+Stop the host processes and run `make infra-down` before switching. Both files use
+fixed container names for MySQL and Redis. Inspect project-specific volume names
+before moving or restoring data. Matching volume keys alone do not imply shared data.
 
 ### Operator Quick-Start
 
+Use a private host. Both published ports bind beyond loopback by default. Restrict
+access **before** startup. From the repository root, create `.env.compose.local`
+once from [.env.compose.example](../.env.compose.example). Replace the example
+database credentials, set a unique `LINK_API_AUTH_SECRET` of at least 32 characters
+and supply a nonempty private `LINK_RPC_IP_SALT`. Keep secrets out of Git.
+Check these values before startup. A [validation error](08-security-design.md#startup-config-validation)
+can leave the API listening. Set `LINK_API_CORS_ORIGIN` to the actual browser origin
+for direct cross-origin calls.
+
+Make imports development values from `.env.local` when `CI` is empty. The following
+commands skip that import. Check exported shell variables too, since they can
+override matching values from the Compose env file.
+
 ```bash
-cp .env.compose.example .env.compose.local
-# Edit .env.compose.local: set LINK_API_AUTH_SECRET (>=32 chars) and LINK_RPC_IP_SALT
-make compose-up
-make compose-logs
-curl http://localhost:8080/healthz
+docker compose --env-file .env.compose.local -f deploy/docker-compose.yml config --quiet
+CI=true make compose-build
+CI=true make compose-up
+docker compose --env-file .env.compose.local -f deploy/docker-compose.yml ps -a
 ```
 
-### Port Exposure
+Wait for `migrate` to exit successfully and for RPC to become healthy. Retry
+`curl -fsS http://127.0.0.1:8080/readyz` until the API is ready.
+Inspect startup failures with `docker compose --env-file .env.compose.local -f deploy/docker-compose.yml logs -f`.
+Keep logs private. Rotate the migration's seed administrator password before
+granting access. See the [HTTP guide](../tests/httpyac/README.md) and
+[session limitations](08-security-design.md).
 
-Only port 8080 (link-api HTTP) is published to the host. All other ports (9090 gRPC, 9100/9101 metrics, 3306 MySQL, 6379
-Redis) remain internal to the Compose network.
+### Startup and networking
 
-### Migration Service
+1. MySQL 8.4 and Redis 7.4 use named volumes. Redis uses AOF.
+2. After MySQL passes its health check, `migrate/migrate:v4.18.3` applies the
+   read-only mounted migrations. A failure can trigger up to three restarts.
+3. RPC waits for both stores to be healthy and migrations to succeed.
+   The container runs a gRPC health probe on port 9090. Its
+   [configuration](../etc/link-rpc.compose.yaml) uses `mysql:3306`, `redis:6379`
+   and `loc=Local` in the MySQL DSN. Analytics groups visits by UTC day.
+4. The [API](../etc/link-api.compose.yaml) waits for healthy RPC and Redis.
+   It calls `link-rpc:9090` and publishes HTTP on host port 8080.
+5. Jaeger runs independently. Both services configure OTLP/gRPC export to
+   `http://jaeger:4317` with sampler 1.0. Inspect the UI on port 16686.
+   Check actual span delivery separately. Jaeger availability does not gate API readiness.
 
-The `migrate` service uses `ghcr.io/golang-migrate/migrate` as a one-shot container. It depends on MySQL being healthy
-and exits with code 0 on success. `link-rpc` uses `condition: service_completed_successfully` so it only starts after
-migrations have applied. This requires Docker Compose v2 (already in use).
-
-### MySQL DSN and Timezone
-
-Compose configs use `loc=UTC` in the MySQL DSN instead of `loc=Local`. This avoids any dependency on host timezone
-configuration and is consistent across containers.
-
-### Mutual Exclusivity
-
-`deploy/docker-compose.yml` and `deploy/docker-compose.infra.yml` are mutually exclusive. Both define the same MySQL and
-Redis container names and volume names. Running both simultaneously is not supported. Use `docker-compose.infra.yml` for
-local Go process development and `docker-compose.yml` for the full containerised stack.
+Only 8080 and 16686 are published. The stores, gRPC, OTLP and the two metrics
+ports stay internal. No Prometheus scraper or dashboard is provisioned.
+See [observability](09-observability-design.md) for signal limitations.
 
 ### Admin UI
 
-The Vue 3 admin SPA (`web/admin/`) is out of scope for Stage 9. It continues to be served by the Vite dev server during
-local development and is not packaged into the Compose stack.
+Build separately with `make web-install-frozen` and `make web-build`. Serve
+`web/admin/dist/` with a static server configured for SPA routes and the chosen
+API base. Recreate the development proxy's `/api` rewrite if using that prefix.
+The API image does not serve these files. Browser session compatibility is M1 work.
+
+### Shutdown and recovery
+
+Use `CI=true make compose-down` to stop the stack and retain named volumes.
+Back up persistent data before upgrading. Destructive migrations require an
+[explicit, reviewed rollback script](04-storage-design.md#migration-workflow).
+Verify schema compatibility before redeploying an earlier image. Stopping
+containers does not undo migrations.
+Check [retention and archival](04-storage-design.md#data-retention-policy)
+before pointing RPC at existing data, since cleanup runs on startup.
+
+The [M0 checks](21-m0-verification.md) build and scan executables and validate
+configuration. A deployed smoke test, trace inspection and restore exercise
+remain separate operator checks.

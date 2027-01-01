@@ -5,7 +5,7 @@
 See the [implementation plan](19-evolution-implementation-plan.md) for agreed sequencing and the
 [M0 task list](20-m0-reproducible-baseline.md) for the first milestone. Later design options remain
 open until their milestone review. All numerical targets below are acceptance criteria or proposed
-experiments. No performance measurements have been collected for this plan.
+experiments. See [Baseline A](benchmarks/baseline-a.md) for the first measured workload.
 
 ## Goal and agent demo
 
@@ -38,10 +38,13 @@ Isolate both stores before reproducing failures. The expanded M0 scope supersede
 5. Reconcile operator and test documentation with the measured behavior. Keep browser recovery in M1.
 
 The [M0 exit checklist](20-m0-reproducible-baseline.md#exit-checklist) defines the required evidence.
-Until the isolated runner lands, the current E2E command still relies on external stores.
+The [isolated runner](adr/0002-integration-runner.md) now provisions its own stores and applies migrations.
 
 ## M1 · Restore the browser session flow
 
+- Check [startup validation](08-security-design.md#startup-config-validation).
+  Verify with a subprocess test that the API rejects an undersized JWT secret
+  before listening. Keep a passing control with valid configuration.
 - Align [Pinia](../web/admin/src/stores/auth.js), [Axios](../web/admin/src/api/http.js), httpyac and tests with
   [LoginData](../services/link-api/internal/types/types.go). Decide and document session lifetime and storage. Prefer an
   in-memory refresh token for the demo and require sign-in after reload. Clear legacy local storage.

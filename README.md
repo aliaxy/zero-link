@@ -1,38 +1,34 @@
 # zero-link
 
-zero-link is a go-zero-oriented short-link system. Stages 1–8 are complete.
+zero-link is a Go short-link service with a go-zero HTTP API, gRPC backend, MySQL,
+Redis and a separate Vue admin SPA. Stage 9 includes deployment of the backend
+with Docker Compose. The [evolution plan](docs/19-evolution-implementation-plan.md)
+starts with a reproducible engineering and performance baseline.
 
-## Roadmap
+## Verify a clean checkout
 
-- **CI/CD**: GitHub Actions pipeline for lint, test, and build on pull requests.
-- **Containerisation**: Docker Compose application services for one-command local stack startup.
-- **Kubernetes**: Helm chart or Kustomize manifests for production deployment.
-- **Observability**: Grafana + Prometheus dashboards and alerting rules.
-- **Link QR codes**: Generate and serve QR code images for each short link.
-- **Multi-tenancy**: Per-workspace isolation of links, stats, and administrators.
+From the repository root, use Nix and devenv 2.x for the locked toolchain
+(Go 1.27.5, Node.js 22, pnpm, Buf and httpyac). Use a local Docker daemon with
+Compose and Buildx. Dependency downloads and vulnerability checks need network access.
 
-## Requirements
-
-- Go 1.27.5 or newer.
-- Node.js 22 and pnpm.
-- Docker with Compose support.
-- Optional: Nix and devenv 2.x for the pinned development toolchain.
-
-From the repository root, enter the development shell with Go, Node.js, pnpm,
-Buf, httpyac and the MySQL migration CLI:
+For the isolated HTTP suite, run
 
 ```bash
 devenv shell
+make test-e2e
 ```
 
-With direnv installed, review `.envrc` and run `direnv allow` to load the same
-environment automatically. Use `devenv --profile codegen shell` for goctl and
-protoc, or `devenv --profile rpc shell` for grpcurl and grpcui.
-See [local development](docs/10-local-development.md#development-shell) for details.
+For all six checks, follow the [CI command list](docs/adr/0004-github-actions.md#local-commands)
+in the same shell. It includes the race check with CGO enabled.
 
-## Local Development
+The HTTP suite builds both services, provisions disposable MySQL and Redis
+containers and applies migrations. It needs no local configuration or running
+Compose stack. Find named results under `.cache/test-results/`. See the
+[testing guide](docs/12-testing-strategy.md) and [M0 verification](docs/21-m0-verification.md).
 
-Create local configuration from the committed examples:
+## Local development
+
+For persistent host development, create these files once on a fresh checkout.
 
 ```bash
 cp .env.example .env.local
@@ -41,57 +37,28 @@ cp etc/link-rpc.example.yaml etc/link-rpc.local.yaml
 cp web/admin/.env.example web/admin/.env.local
 ```
 
-The `*.example.*` files are committed templates. The `*.local.*` files are for machine-local values and are ignored by Git.
-
-Start infrastructure:
+Replace the JWT secret and analytics salt in the local YAML files. Keep database
+settings consistent across the files. Run `make infra-up` and wait for healthy
+stores before continuing.
 
 ```bash
-make infra-up
 make migrate-up
+make web-install-frozen
+devenv up
 ```
 
-After installing frontend dependencies with `make web-install`, run `devenv up`
-to start the RPC, API and Vite processes together. To run them individually,
-start each backend in its own terminal:
+Check `http://127.0.0.1:8080/readyz` and use the [HTTP examples](tests/httpyac/README.md)
+for login, link management, redirects and statistics. The SPA starts on port 5173
+when available. Its auth store still reads `data.token` from a dual-token login
+response. Browser session repair is tracked in M1. Stop the host processes and
+run `make infra-down` when finished.
 
-```bash
-make run-rpc
-make run-api
-```
+## Other workflows
 
-Run the admin UI dev server:
-
-```bash
-make web-install
-make web-dev
-```
-
-Open `http://localhost:5173` and sign in with the seeded administrator (`admin` / `zerolink`).
-
-Run lint, workflow checks, unit tests and vulnerability scanning.
-Run the race check separately for unit coverage.
-
-```bash
-make check
-make test-race
-```
-
-`make check` includes source vulnerability checks. Run `make vulncheck-images` with Docker
-Buildx to [scan the three shipped Go executables](docs/10-local-development.md#checking-go-vulnerabilities).
-
-With a local Docker daemon, `make test-e2e` builds both services and runs the HTTP suite
-against disposable MySQL and Redis containers. No Compose stack, local configuration files
-or manual migrations are required. See the [runner notes](docs/adr/0002-integration-runner.md)
-and [test reports](docs/adr/0003-test-execution.md) for named results and the redacted HTTP transcript.
-
-See [GitHub Actions](docs/adr/0004-github-actions.md) for the six PR and main checks,
-their local commands and the status of hosted verification.
-
-## Documentation
-
-Start with:
-
-- `docs/00-project-overview.md`
-- `docs/03-system-architecture.md`
-- `docs/10-local-development.md`
-- `docs/16-implementation-plan.md`
+- [Local development](docs/10-local-development.md) covers separate terminals, editor setup and optional profiles.
+- [Full Compose deployment](docs/11-deployment-design.md) runs the stores, migrations, RPC, API and Jaeger.
+  Serve the SPA separately. Stop the development stack first.
+- [Benchmark protocol](docs/adr/0005-redirect-benchmark.md) uses `devenv --profile bench shell` and isolated stores.
+  Compare results with [Baseline A](docs/benchmarks/baseline-a.md) only under matching conditions.
+- [Architecture](docs/03-system-architecture.md) and [API contracts](docs/06-api-design.md) describe the services.
+- [Git workflow](docs/17-git-workflow.md) covers reviews and the six [CI jobs](.github/workflows/ci.yml).

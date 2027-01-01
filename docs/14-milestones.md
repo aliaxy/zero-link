@@ -1,5 +1,9 @@
 # Milestones
 
+These are historical delivery goals. For current behavior see [deployment](11-deployment-design.md),
+[testing](12-testing-strategy.md) and [M0 verification](21-m0-verification.md).
+M1 covers browser compatibility after the dual-token change.
+
 ## Stage 0: Requirements And Technical Documents
 
 Goal: establish the product and technical baseline.
@@ -136,7 +140,7 @@ Status: complete.
 
 Outputs:
 
-- Visit event recording via `AnalyticsMiddleware` (non-blocking, goroutine per redirect).
+- Visit event recording via `AnalyticsMiddleware` (originally one goroutine per redirect, replaced in Stage C).
 - Daily stat aggregation with `UpsertPV` (ON DUPLICATE KEY UPDATE).
 - `GET /admin/links/{id}/stats` statistics query API.
 
@@ -149,7 +153,7 @@ Acceptance:
 Risks:
 
 - Event table grows quickly.
-- UV definition changes later (Stage 5 approximation: uv stays at 1 after first insert).
+- Stage 5 initially kept UV at one. See [current daily accounting](07-analytics-design.md).
 
 ## Stage 6: Management UI
 
@@ -230,7 +234,8 @@ Completed:
 - `CreateShortLink` checks `reserved_code` for custom codes to prevent reuse of archived codes.
 - Cleanup runner (`internal/cleanup/`) runs on startup and every 24 hours: archives soft-deleted `short_link` rows after
   365 days, batch-deletes `visit_event` after 90 days, batch-deletes `link_daily_stat` after 730 days.
-- Archival step is idempotent: `INSERT IGNORE` at each step (no transaction needed).
+- Stage 8 used separate `INSERT IGNORE` statements for retries. Stage A later
+  grouped the archive and reservation writes in a [transaction](04-storage-design.md#data-retention-policy).
 - Prometheus counters: `zerolink_filter_requests_total{result}` and `zerolink_cleanup_deleted_rows_total{table}`.
 - Unit tests: cuckoo filter (basic and concurrent), cleanup runner cancellation (goleak), reserved code conflict, filter
   miss/hit in resolve logic.
@@ -257,7 +262,8 @@ Risks:
 
 ## Stage 9: Full Docker Compose Deployment
 
-Goal: package the full system for deployment.
+Stage 9 (`7e00cf8`) packaged MySQL, Redis, migrations, RPC and API.
+Only API port 8080 was published. The SPA ran separately.
 
 Status: complete.
 
@@ -271,12 +277,20 @@ Acceptance:
 
 - Full Compose stack starts.
 - Data persists across restarts.
-- Core E2E flow works in Compose.
+- The core end-to-end flow works on the deployed Compose stack.
 
 Risks:
 
 - Config drift between local and Compose modes.
 - Service readiness confused with container startup order.
+
+### Changes after the original deployment
+
+- `ff5283d` added Jaeger, OTLP configuration and host port 16686.
+  See the [current deployment guide](11-deployment-design.md).
+- M0-02 (`4eb606d`) switched the HTTP suite to supervised services and disposable
+  stores. [Automated E2E](12-testing-strategy.md#full-stack-integration-tests)
+  and a manual check of the deployed stack exercise different environments.
 
 ## Post-Stage-9: Production Hardening
 
@@ -291,15 +305,9 @@ Status: complete.
 
 Completed:
 
-- `cleanup/shortlinks.go:archiveLink` wrapped in `db.TransactCtx`: INSERT archive → INSERT reserved_code →
-  DELETE short_link now succeed or fail atomically. A process crash can no longer leave an un-reserved code.
-- After a successful transaction, the cleanup runner calls `rdb.Del` on the id and code cache keys so that
-  archived links are not served stale from Redis.
-- Cache key constants (`CacheShortLinkIdPrefix`, `CacheShortLinkCodePrefix`) exported from
-  `model/vars.go` and reused by the cleanup package.
-- `cleanup.NewRunner` now accepts a `*redis.Redis` parameter; `svc/servicecontext.go` passes `rdb`.
-- `model/linkarchiver.go` introduced to keep the archival transaction logic separate from the goctl-generated
-  model files.
+- `LinkArchiver` commits the archive copy and code reservation in one transaction.
+- `HardDelete` then removes the original through the cached model with both keys.
+  See [recovery between phases](04-storage-design.md#data-retention-policy).
 
 ### Stage B: Dual-Token Authentication And Password Change
 
@@ -309,20 +317,19 @@ Status: complete.
 
 Completed:
 
-- Dual-token architecture: stateless access token (JWT, 15 min) paired with an opaque refresh token
-  (7 days, Redis-backed). Access token statelessness is an accepted industry trade-off; short TTL limits
-  the exposure window.
+- Access JWTs use `Auth.TokenTTLSeconds` (24 hours in both supplied configurations).
+  Refresh tokens use a seven-day TTL in Redis.
 - `services/link-api/internal/auth/refreshtoken.go` — `RefreshTokenStore` implements `RefreshTokenIssuer`:
   - `Issue`: generates a 32-byte `crypto/rand` token, stores the SHA-256 hash in `zl:rt:{hash}` (TTL 7d)
     and adds the hash to the per-user set `zl:rt:user:{adminID}` (TTL 7d).
-  - `Rotate`: verifies the hash exists, deletes it, issues a new token (reuse detection).
+  - `Rotate`: verifies the hash exists, deletes it, issues a replacement in separate operations.
   - `RevokeAll`: reads `SMEMBERS zl:rt:user:{adminID}`, bulk-deletes all token keys and the user set.
 - `POST /admin/login` now returns `access_token`, `access_token_expires_at`, `refresh_token`,
   `refresh_token_expires_at`, and `admin`.
 - `POST /admin/refresh` — rotates the refresh token and issues a new access token; invalid or expired
   tokens return `UNAUTHENTICATED 401`.
-- `PATCH /admin/password` — authenticated endpoint; calls `ChangePassword` RPC, then `RevokeAll` to
-  invalidate all sessions.
+- `PATCH /admin/password` — authenticated endpoint; calls `ChangePassword` RPC, then attempts refresh revocation.
+  Existing access JWTs remain valid until expiry.
 - `ChangePassword` RPC added to `AdminService` in `link.proto`; verifies old password, hashes new
   password with bcrypt, updates `admin_user.password_hash`.
 - httpyac smoke requests updated: `token` → `accessToken`, `refreshToken` added, refresh and
@@ -336,9 +343,9 @@ Status: complete.
 
 Completed:
 
-- `AnalyticsMiddleware` replaced unbounded goroutine-per-redirect with a channel-backed worker pool
+- `94e9028` replaced the per-redirect goroutine in `AnalyticsMiddleware` with a channel-backed worker pool
   (8 workers, 2 000-slot buffer). Events are dropped gracefully when the buffer is full; `Stop()` closes
-  the channel for clean shutdown.
+  the channel without waiting for workers to exit.
 - `HasVisitedToday` rewritten from `date(visited_at) = ?` to a half-open range
   `visited_at >= dayStart AND visited_at < dayEnd`. MySQL can now use the `visited_at` index instead of
   evaluating `date()` on every row.

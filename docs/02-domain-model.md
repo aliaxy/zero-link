@@ -10,7 +10,7 @@ Fields:
 
 - `id`: unique identifier.
 - `username`: login name.
-- `password_hash`: password hash produced by bcrypt or Argon2id.
+- `password_hash`: password hash produced by bcrypt.
 - `status`: active or disabled.
 - `created_at`: creation time.
 - `updated_at`: last update time.
@@ -35,7 +35,7 @@ Fields:
 
 ### VisitEvent
 
-Represents one redirect attempt worth recording.
+Represents a recorded 302 redirect.
 
 Fields:
 
@@ -43,13 +43,12 @@ Fields:
 - `link_id`: short-link ID.
 - `code`: short code at visit time.
 - `visited_at`: visit timestamp.
-- `ip_hash`: hashed or anonymized visitor IP.
+- `ip_hash`: visitor IP pseudonymized with HMAC-SHA256.
 - `user_agent`: raw User-Agent, subject to retention policy.
 - `referer`: HTTP referer.
 - `device`: parsed device category.
-- `browser`: parsed browser.
-- `os`: parsed operating system.
-- `country`, `province`, `city`: optional geographic fields.
+
+Browser, OS and geography are outside the current schema.
 
 ### DailyStat
 
@@ -73,7 +72,7 @@ Fields:
 - `expired`: redirects are blocked because expiration time has passed.
 - `deleted`: hidden from normal use and treated as unavailable publicly.
 
-The database may store `active`, `disabled`, and `deleted`; `expired` can be derived from `expire_at`.
+Status records active or disabled. Deletion uses `deleted_at` and expiry derives from `expire_at`.
 
 ## Lifecycle
 
@@ -81,13 +80,15 @@ The database may store `active`, `disabled`, and `deleted`; `expired` can be der
 2. **Active**: the link can redirect while enabled and unexpired.
 3. **Disabled**: the administrator blocks redirects.
 4. **Expired**: the configured expiration time has passed.
-5. **Archived**: the administrator soft deletes the link.
+5. **Soft-deleted** links disappear from normal reads and redirect resolution.
+6. **Archived** links have a retained copy and a reserved code. Cleanup commits both
+   together before separately deleting the original row. See [retention](04-storage-design.md#data-retention-policy).
 
 ## Domain Rules
 
 - A short code is immutable after creation.
 - MySQL is authoritative for link existence, ownership, status, and URL.
-- Redis only accelerates resolution and can be rebuilt from MySQL.
+- Resolution cache entries can be rebuilt from MySQL. Redis also holds refresh sessions, limits and Pub/Sub state.
 - Updating the original URL, status, expiration, or deletion state invalidates cached resolution data.
-- Analytics are eventually consistent and cannot prevent a valid redirect.
+- Analytics are asynchronous and best effort. A successful redirect can lack a recorded visit.
 - Soft-deleted links must not be reassigned automatically.

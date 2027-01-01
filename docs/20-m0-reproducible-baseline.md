@@ -3,7 +3,9 @@
 **Status** — Planned against `ed37de4`. M0-01 merged in `3cc82d2`, M0-02 in `4eb606d`
 and M0-03 in `6c85869`. M0-04 merged in `b4688c7`. The main push passed all six jobs.
 PR verification is pending. M0-05 merged locally in `cb4f99a` and supplied the clean
-[Baseline A](benchmarks/baseline-a.md) revision. The commands below describe the intended result of each task.
+[Baseline A](benchmarks/baseline-a.md) revision. M0-06 merged locally in `56999ce`.
+See [M0-07 verification](21-m0-verification.md) for local results and remaining gaps.
+The commands below describe the intended result of each task.
 See the [delivery plan](19-evolution-implementation-plan.md)
 for workflow and later milestones, and the [design notes](18-optimization-and-agent-evolution.md)
 for the business problems that motivate the baseline.
@@ -25,8 +27,8 @@ and a link to the sanitized evidence. Each row is a separate task branch.
 | [x]  | [M0-03](#m0-03-verify-the-business-flow-and-test-execution) | 02                  | `chore/integration-runner`   | [One-link transcript and test execution checks](adr/0003-test-execution.md#local-verification)   |
 | [ ]  | [M0-04](#m0-04-run-ci-on-github-actions)                    | 03                  | `ci/github-actions`          | [PR and main checks](adr/0004-github-actions.md#verification)                                    |
 | [x]  | [M0-05](#m0-05-build-the-benchmark-harness)                 | 01, 02              | `chore/benchmark`            | [Versioned k6 workload and collector](adr/0005-redirect-benchmark.md)                            |
-| [ ]  | [M0-06](#m0-06-record-baseline-a)                           | 05                  | `docs/performance-baseline`  | [Baseline A](benchmarks/baseline-a.md) and [manifest](benchmarks/baseline-a-environment.md)      |
-| [ ]  | [M0-07](#m0-07-align-the-project-documentation)             | 01–06               | `docs/project-alignment`     | Verified contributor and operator instructions                                                   |
+| [x]  | [M0-06](#m0-06-record-baseline-a)                           | 05                  | `docs/performance-baseline`  | [Baseline A](benchmarks/baseline-a.md) and [manifest](benchmarks/baseline-a-environment.md)      |
+| [ ]  | [M0-07](#m0-07-align-the-project-documentation)             | 01–06               | `docs/project-alignment`     | [Contributor and operator verification](21-m0-verification.md)                                   |
 
 ## Starting conditions
 
@@ -293,14 +295,18 @@ revision and failed verification details available for review.
 
 Attach a revision and evidence link to each item before starting the M1 review.
 
-- [ ] A clean checkout enters the pinned development environment.
-- [ ] Unit tests, race checks, Go lint and Buf lint pass with a coverage report.
-- [ ] E2E starts without manual stores or migrations and fails clearly if Docker is unavailable.
-- [ ] Two independent clean suites pass with real named execution counts and verified teardown.
-- [ ] Development, test and benchmark stores and service configurations are isolated.
-- [ ] The same-link HTTP transcript passes, including destination checks and the 403 observation.
-- [ ] Both Go services and the frozen-dependency SPA build pass. Both Compose files validate.
-- [ ] A real pull request and main push pass the required GitHub Actions jobs.
+- [x] Clean `56999ce` entered the [locked shell](21-m0-verification.md#clean-checkout).
+- [x] Unit, race, Go lint, Buf lint and [coverage](21-m0-verification.md#clean-checkout) passed at `56999ce`.
+- [x] E2E provisioned its own stores and [failed without Docker](21-m0-verification.md#isolated-http-runs) at `56999ce`.
+- [x] Two [independent runs](21-m0-verification.md#isolated-http-runs) at `56999ce` passed with named tests and teardown.
+- [x] [Test isolation](adr/0002-integration-runner.md) at `56999ce` and
+  [benchmark isolation](benchmarks/baseline-a-environment.md) at `cb4f99a` used separate stores and service configs.
+- [x] The [same-link transcript](21-m0-verification.md#isolated-http-runs) at `56999ce` verified destinations and the 403 observation.
+- [x] Both services, frozen SPA and [Compose checks](21-m0-verification.md#clean-checkout) passed at `56999ce`.
+- [ ] Verify a real PR and its subsequent main push. Only the [earlier main push](adr/0004-github-actions.md#verification)
+  at `b4688c7` has hosted evidence.
 - [x] [Baseline A](benchmarks/baseline-a.md) records the workload, clean `cb4f99a` revision, environment and accounting evidence.
-- [ ] Every known defect has a reproduction or observation, impact and assigned milestone. No core flow is blocked.
-- [ ] Contributor and operator documentation matches verified behavior and links to the results.
+- [ ] Every [known defect](21-m0-verification.md#known-limitations) at `56999ce` has a reproduction or
+  observation, impact and assigned milestone. No core flow is blocked.
+- [ ] Contributor and operator documentation matches verified behavior and links to the
+  [results](21-m0-verification.md). Record the reviewed, merged revision.

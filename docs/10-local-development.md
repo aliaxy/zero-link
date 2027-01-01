@@ -41,8 +41,8 @@ golangci-lint for handwritten code. Run `make lint` to check both the default an
 
 ### Running all three application processes
 
-Prepare the local files below, then run `make infra-up`, `make migrate-up` and
-`make web-install`. Run `devenv up` instead of starting three separate terminals.
+Prepare the [local files](#local-files), run `make infra-up` and wait for healthy stores.
+Then run `make migrate-up` and `make web-install-frozen`. Run `devenv up` instead of starting three separate terminals.
 The RPC health probe uses port 9090. After it succeeds, the API starts and
 reports readiness through `/readyz` on port 8080. The Go processes watch their
 source directories. Vite handles frontend reloads independently. Its HTTP
@@ -102,6 +102,13 @@ See [ADR 0005](adr/0005-redirect-benchmark.md) for the protocol and limitations.
 
 ## Local Files
 
+Create the files once using the [development setup](../README.md#local-development).
+Make reads `.env.local` unless `CI` is set. The Go processes read their own YAML.
+Set a unique `Auth.Secret` of at least 32 characters and a nonempty `Analytics.IPSalt`.
+Match the migration DSN and RPC data source to the database in the infrastructure file.
+Its development credentials are literal values. Changing `.env.local` alone cannot
+reconfigure the containers. Keep local overrides and secrets out of Git.
+
 - `deploy/docker-compose.infra.yml`: starts MySQL and Redis.
 - `.env.example`: documents local environment values.
 - `.env.local`: machine-local environment values ignored by Git.
@@ -118,13 +125,14 @@ See [ADR 0005](adr/0005-redirect-benchmark.md) for the protocol and limitations.
 
 ## Dependency Services
 
-`deploy/docker-compose.infra.yml` should expose:
+`deploy/docker-compose.infra.yml` publishes these loopback ports.
 
 - MySQL on `127.0.0.1:3306`.
 - Redis on `127.0.0.1:6379`.
-- Optional Adminer or equivalent on a local-only port.
 
-Use named volumes so database state survives container restarts.
+Named volumes retain state after `make infra-down`. Check health with
+`docker compose -f deploy/docker-compose.infra.yml ps`. Stop this stack before
+starting [full Compose](11-deployment-design.md), which reuses container names.
 
 ## Common Commands
 
@@ -138,7 +146,7 @@ make run-api
 make check             # lint, workflow and shell checks, unit tests and vulnerability scanning
 make vulncheck          # scan Go code including integration and benchmark tests
 make test              # unit tests only
-make test-race         # unit tests with race detection and coverage
+CGO_ENABLED=1 make test-race # unit tests with race detection and coverage
 make test-e2e          # isolated HTTP suite (local Docker daemon)
 make test-integration  # unit tests, then store and HTTP suites
 make build-services    # compile both services without the SPA
@@ -150,7 +158,7 @@ make web-build
 make web-preview
 ```
 
-The [GitHub Actions workflow](adr/0004-github-actions.md) uses the same Make targets.
+See the [CI command list](adr/0004-github-actions.md#local-commands) to reproduce individual jobs.
 devenv provides actionlint, ShellCheck and govulncheck. The vulnerability scan uses the
 Go vulnerability database and requires network access. Findings and scanner errors both fail
 `make check`. See the [verification results](adr/0004-github-actions.md#verification).
@@ -174,7 +182,7 @@ It ignores development store addresses. See the [integration runner](adr/0002-in
 
 Uses a `golang-migrate` workflow.
 
-Intended local behavior:
+The Make targets use `ZERO_LINK_MIGRATE_DSN` from the development environment.
 
 - `make migrate-up` applies all pending migrations to the local MySQL database.
 - `make migrate-down` rolls back the latest local migration step.
@@ -182,99 +190,42 @@ Intended local behavior:
 - `000001`: creates `admin_user` and `short_link` (Stage 3).
 - `000002`: creates `visit_event` and `link_daily_stat` (Stage 5).
 - `000003`: creates `short_link_archive` and `reserved_code` (Stage 8).
-- A local/dev seed administrator may be inserted by migration SQL so login can be tested without manual database edits.
+- The initial migration seeds the local administrator. Rotate the seed password before allowing access.
 
 Do not run migrations before `make infra-up` has started MySQL.
 
 ## Local Verification Flow
 
-### Backend only
-
-1. Start MySQL and Redis with `make infra-up`.
-2. Run `make migrate-up` to apply the Stage 3 and Stage 5 schema.
-3. Start `link-rpc` locally with `make run-rpc`.
-4. Start `link-api` locally with `make run-api`.
-5. Open `http://127.0.0.1:8080/healthz`.
-6. Open `http://127.0.0.1:8080/readyz`.
-7. Confirm `healthz` succeeds when the API process is alive.
-8. Confirm `readyz` succeeds only when API, RPC, MySQL, and Redis are reachable.
-9. Log in with the seeded local administrator and create a short link through the management API.
-10. Access `GET /{code}` and confirm a `302` redirect; check `visit_event` for a recorded row.
-11. Call `GET /admin/links/{id}/stats` and confirm `pv: 1` for today.
-12. Open `http://127.0.0.1:9100/metrics` to verify link-api Prometheus metrics are exported.
-13. Open `http://127.0.0.1:9101/metrics` and confirm `zerolink_redirect_requests_total`,
-    `zerolink_analytics_events_total`, `zerolink_filter_requests_total`, and `zerolink_cleanup_deleted_rows_total` are
-    present.
-
-### Full stack with admin UI
-
-1. Complete steps 1–4 above.
-2. Create frontend environment file: `cp web/admin/.env.example web/admin/.env.local`.
-3. Install frontend dependencies: `make web-install`.
-4. Start the Vite dev server: `make web-dev`.
-5. Open `http://localhost:5173` and log in with the seeded administrator.
-6. Create a short link; confirm it appears in the list.
-7. Click a table row to open link detail; edit and save a change.
-8. Open the short URL `http://localhost:5173/:code` in a browser; confirm a redirect.
-9. Navigate to the stats view and confirm PV increments after the redirect.
-
-## HTTP Smoke Requests
-
-The repository keeps local smoke requests under `tests/httpyac/`.
-
-Create a private httpyac environment file before running authenticated requests:
+For a persistent backend, run `make infra-up`, wait for healthy stores and run
+`make migrate-up` for all three migrations. Start `make run-rpc` and `make run-api`
+in separate shells, or start all three processes with `devenv up` after installing
+the SPA dependencies.
 
 ```bash
-cp tests/httpyac/http-client.example.env.json tests/httpyac/http-client.private.env.json
+curl -fsS http://127.0.0.1:8080/healthz
+curl -fsS http://127.0.0.1:8080/readyz
 ```
 
-Use the `local` environment when running requests:
+Liveness checks the API. Readiness calls RPC and checks its dependencies.
+Use the [HTTP smoke guide](../tests/httpyac/README.md) for dual-token login, a
+redirect and a daily stats query against the same link. See [observability](09-observability-design.md)
+for metrics. Stop host processes before `make infra-down`.
 
-```bash
-httpyac send tests/httpyac/health.http -e local --all
-httpyac send tests/httpyac/admin.http -e local -n login
-```
-
-After login, copy the returned bearer token into `tests/httpyac/http-client.private.env.json`.
-After creating a link, copy the returned link ID into `linkId` before running detail, update, or delete
-requests.
-
-## Configuration Rules
-
-- Committed configuration files are examples only.
-- Local configuration files are copied from examples and ignored by Git.
-- Local service config uses `127.0.0.1` for MySQL and Redis.
-- Compose deployment config uses service names.
-- Secrets are read from environment variables or local ignored files.
-- `.env.example` documents required values but must not contain real secrets.
-
-Create local configuration before running services:
-
-```bash
-cp .env.example .env.local
-cp etc/link-api.example.yaml etc/link-api.local.yaml
-cp etc/link-rpc.example.yaml etc/link-rpc.local.yaml
-```
-
-Only edit the local files for machine-specific values.
+For a clean automated check, use `make test-e2e` directly. Running `make migrate-up`
+would target your persistent development database. The [M0 verification](21-m0-verification.md)
+covers isolated runs, builds and configuration checks.
 
 ## Frontend Environment
 
-Create a local frontend environment file before running `make web-dev`:
+The SPA runs separately. With `make web-install-frozen` complete, use `make web-dev`.
+The [example](../web/admin/.env.example) sets `VITE_API_BASE_URL=/api`. The Vite
+development proxy strips that prefix and forwards requests to `VITE_API_TARGET`
+(default `http://127.0.0.1:8080`). It also forwards matching short-code paths,
+excluding reserved SPA routes such as `/login` and `/links`.
+`VITE_SHORT_LINK_BASE` sets the preview origin to `http://localhost:8080` in
+the example. The detail view falls back to the browser origin when it is unset.
 
-```bash
-cp web/admin/.env.example web/admin/.env.local
-```
-
-Key variables:
-
-- `VITE_API_BASE_URL`: prefix for API calls; defaults to `/api` which the Vite proxy rewrites to the link-api root.
-- `VITE_API_TARGET`: link-api address for the Vite proxy; defaults to `http://127.0.0.1:8080`.
-- `VITE_SHORT_LINK_BASE`: base URL shown in the link detail short URL preview; defaults to `window.location.origin`.
-
-The Vite dev server proxies two path classes to link-api:
-
-- `/api/*` → strips `/api` prefix and forwards to link-api.
-- `/:code` → forwards short link codes directly; the link-api redirect handler returns 302.
-
-Do not commit `web/admin/.env.local`. The `web/admin/dist/` build output is also ignored by Git.
+The [auth store](../web/admin/src/stores/auth.js) still expects `data.token`.
+Login supplies `data.access_token` and `data.refresh_token`. The browser cannot
+reliably establish or renew a session. Use HTTP requests for backend validation
+until M1. A successful SPA build verifies compilation only.

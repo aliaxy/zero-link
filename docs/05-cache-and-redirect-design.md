@@ -4,10 +4,8 @@
 
 - `cache:shortLink:id:{id}`: short-link row cached by primary key (goctl model layer).
 - `cache:shortLink:code:{code}`: short-link row cached by unique code index (goctl model layer).
-- `ratelimit:create:{admin_id}`: administrator create-rate counter.
 - `rl:redirect:ip:{ip}`: per-IP redirect rate counter (go-zero `PeriodLimit`, 20 req/s window).
 - `rl:login:ip:{ip}`: per-IP login rate counter (go-zero `PeriodLimit`, 10 req/min window).
-- `uv:{link_id}:{date}`: optional UV de-duplication set or bitmap.
 - `zl:code:created` (Pub/Sub channel): published by `link-rpc` after every successful short-link creation; subscribers
   update their local cuckoo filter.
 - `zl:rt:{hash}`: opaque refresh token entry; value is the administrator ID; TTL 7 days. The raw token is never stored —
@@ -22,55 +20,40 @@ both keys explicitly.
 
 ## Cached Payload
 
-`cache:shortLink:code:{code}` caches the full `short_link` row. The redirect logic reads `origin_url`,
-`status`, and `expire_at` from the cached row. Fields unrelated to redirect resolution are present but
-unused on the redirect path.
+The code index resolves to an ID. The primary cache holds the full row.
+Business status and expiration are checked when resolving the row.
 
 ## Redirect Flow
 
-1. Receive `GET /{code}`.
-2. Validate short-code format.
-3. Apply per-IP rate limiting (20 req/s; returns `429 Too Many Requests` on excess).
-4. Read `shortlink:code:{code}` from Redis.
-5. If Redis misses, read `short_link` from MySQL by `code`.
-6. If no row exists, return `404 Not Found`.
-7. If the link is disabled, return `403 Forbidden`.
-8. If the link is expired, return `410 Gone`.
-9. If the link is active, backfill Redis with a safe TTL.
-10. Emit a visit event asynchronously.
-11. Return `302 Found` with `Location: {origin_url}`.
+1. The API applies a per-IP quota of 20 requests per second. The middleware also
+   returns 429 on a limiter error.
+2. [RPC resolution](../services/link-rpc/internal/logic/linkservice/resolveshortlinklogic.go)
+   returns a miss immediately if the configured local cuckoo filter rejects the code.
+3. Otherwise `FindOneByCode` consults the cached model backed by MySQL.
+   Missing and soft-deleted rows return 404, disabled rows 403 and expired rows 410.
+4. The API responds with 302 and the stored destination in `Location`.
+   Only then does middleware attempt to enqueue an [analytics job](07-analytics-design.md).
 
 ## Error Mapping
 
-- Invalid code format: `404 Not Found`.
+- A request that fails handler parsing returns 400.
 - Missing link: `404 Not Found`.
 - Deleted link: `404 Not Found`.
 - Disabled link: `403 Forbidden`.
 - Expired link: `410 Gone`.
-- Internal dependency failure: `500 Internal Server Error` for API clients, generic error page for browser visitors.
+- Limiter failure returns 429. Unexpected resolution failures return plain-text 500.
 
 ## Cache Expiration
 
-- Links without business expiration can use a default cache TTL such as 10 minutes.
-- Links with `expire_at` must use a TTL no longer than the remaining lifetime.
-- Disabled and deleted links should not be cached as successful redirect payloads in the first stage.
-- Negative caching can be added later if missing-link traffic becomes expensive.
+Use the cached model's expiration policy. RPC compares `expire_at` with the
+current time even on a cache hit. A cache hit alone cannot authorize a redirect.
 
 ## Cache Invalidation
 
-Invalidate `cache:shortLink:id:{id}` and `cache:shortLink:code:{code}` after:
-
-- Original URL update.
-- Status update.
-- Expiration time update.
-- Soft delete.
-- Archival by the cleanup runner.
-
-The goctl `Update` and `Delete` methods handle invalidation automatically. Soft delete uses a custom
-`ExecCtx` call that invalidates both keys explicitly before executing the SQL. The cleanup runner calls
-`rdb.Del` on both keys immediately after a successful archival transaction, so archived links cannot
-be served stale from Redis. Cache invalidation is best effort; if Redis deletion fails the operation
-still returns success to the caller.
+Updates and soft deletes pass both the ID and code keys to the cached model.
+[Cleanup](04-storage-design.md#data-retention-policy) commits the archive and
+reservation first, then calls `HardDelete` with both keys. Database changes
+and Redis eviction are separate. M2 must cover stale reads after eviction failures.
 
 ## Performance Boundary
 
@@ -86,17 +69,14 @@ Cache penetration occurs when repeated requests for non-existent codes hit Redis
 
 The filter lives in `services/link-rpc/pkg/filter` and is loaded at startup:
 
-1. Subscribe to `zl:code:created` before the batch read to close the race window.
+1. Subscribe to `zl:code:created` before the batch read to reduce the risk of missed updates.
 2. Batch-read all `code` values from `short_link` (including soft-deleted rows, which still occupy the unique index).
 3. Insert each code into the filter.
 
 On `ResolveShortLink`, the filter is checked before any Redis or MySQL access:
 
-- **Filter miss** (definitive non-existence): return `NotFound` immediately without touching Redis or DB. Increments `zerolink_filter_requests_total{result="miss"}`.
-- **Filter hit** (probable existence): proceed to the normal Redis → MySQL path. Increments `zerolink_filter_requests_total{result="hit"}`.
-
-Cuckoo filters have a small false-positive rate (a hit does not guarantee existence) but zero false negatives, making
-them safe for this use case.
+- A miss returns `NotFound` immediately and increments `zerolink_filter_requests_total{result="miss"}`.
+- A hit proceeds to the cached model and increments `zerolink_filter_requests_total{result="hit"}`.
 
 ### Multi-Instance Synchronisation
 
@@ -106,9 +86,9 @@ instance:
 1. Inserts the new code into its own filter.
 2. Publishes the code to the `zl:code:created` Redis Pub/Sub channel.
 
-Each instance runs a subscription goroutine that inserts published codes into its local filter. A failed publish is
-non-fatal: the other instances' filters miss the new code temporarily, and those requests fall through to the normal
-Redis → MySQL path correctly.
+Each subscriber inserts received codes into its local filter. A missed message or
+failed insertion can leave a committed code absent. That instance can return a
+false 404 until the filter is repaired or rebuilt. See the [M2 plan](18-optimization-and-agent-evolution.md).
 
 ### Cache Breakdown
 
