@@ -1,7 +1,7 @@
 # M1 · Admin sessions
 
-**Status** — Design agreed against `adddd72`. M1-01 passed local acceptance at `1bf5d59`.
-M1-02 is in review. Later tasks and the final milestone checks are pending.
+**Status** — Design agreed against `adddd72`. M1-01 and M1-02 passed local acceptance
+at `1bf5d59` and `d860df3` respectively. Later tasks and the final milestone checks are pending.
 [M0 acceptance](21-m0-verification.md#acceptance-review) established a reproducible backend.
 M1 must demonstrate a working browser session, including what happens when two requests
 try to refresh it and when the owner changes the password during a refresh.
@@ -147,16 +147,16 @@ Preserve the six [M0 checks](adr/0004-github-actions.md#local-commands) througho
 Add the seventh check in M1-07. Keep intermediate revisions buildable and defer
 deployment until the API, SPA, examples and tests agree. New commands below are proposals.
 
-| Done | Task                                                                 | Depends on | Local evidence                                                     |
-| ---- | -------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------ |
-| [x]  | [M1-01 · Startup](#m1-01-reject-invalid-configuration)               | M0         | [`1bf5d59`](#m1-01-local-results)                                  |
-| [ ]  | [M1-02 · Schema](#m1-02-review-and-migrate-session-storage)          | 01         | [Migration checks](adr/0006-admin-session-storage.md#verification) |
-| [ ]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | Concurrent transaction outcomes                                    |
-| [ ]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | HTTP contract and failure cases                                    |
-| [ ]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | Simulated tabs and refresh counts                                  |
-| [ ]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | Password change and session invalidation                           |
-| [ ]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | Local checks and runner failure tests                              |
-| [ ]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | Browser pass and cutover rehearsal                                 |
+| Done | Task                                                                 | Depends on | Local evidence                           |
+| ---- | -------------------------------------------------------------------- | ---------- | ---------------------------------------- |
+| [x]  | [M1-01 · Startup](#m1-01-reject-invalid-configuration)               | M0         | [`1bf5d59`](#m1-01-local-results)        |
+| [x]  | [M1-02 · Schema](#m1-02-review-and-migrate-session-storage)          | 01         | [`d860df3`](#m1-02-local-results)        |
+| [ ]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | Concurrent transaction outcomes          |
+| [ ]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | HTTP contract and failure cases          |
+| [ ]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | Simulated tabs and refresh counts        |
+| [ ]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | Password change and session invalidation |
+| [ ]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | Local checks and runner failure tests    |
+| [ ]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | Browser pass and cutover rehearsal       |
 
 Review schema, backfill and recovery before migration work. Follow the
 [repository generation rules](../AGENTS.md#go-and-go-zero-rules). This plan does not
@@ -221,6 +221,16 @@ uniqueness and inspect lookup plans. Record any lock or deployment risk.
 
 **Rollback** — Keep unused additive tables on application rollback. Only reverse the
 schema after a separate review of backups, active consumers and permanent session loss.
+
+#### M1-02 local results
+
+**Accepted at `d860df3`** — On the clean commit, `make check` passed (141 tests,
+131 subtests) and `make test-integration` passed (35 integration tests, 41 subtests).
+Fresh installations created empty session tables. The [migration checks](adr/0006-admin-session-storage.md#verification)
+verified clean versions 3 → 4 → 3 → 4, preserved the owner, link and daily counters,
+and enforced digest and current-slot uniqueness. Both upgrades used the expected
+indexes for all five lookup plans. No labeled containers remained and the volume
+inventory was unchanged. Reversal was exercised only on disposable MySQL.
 
 ### M1-03 Implement session transactions
 
@@ -429,7 +439,7 @@ Attach a revision and a sanitized evidence link to every item. Keep simulation r
 real backend results and manual browser observations separate.
 
 - [x] API and RPC reject invalid configuration before listening and pass [valid controls at `1bf5d59`](#m1-01-local-results).
-- [ ] The reviewed schema survives install, upgrade and reversal on disposable data.
+- [x] The reviewed schema survives [install, upgrade and reversal at `d860df3`](#m1-02-local-results) on disposable data.
 - [ ] Concurrent refresh yields at most one issuance. Confirmed replay ends only its session.
 - [ ] Login, refresh, logout and password races preserve the revocation boundary and owner status.
 - [ ] Cookie-only refresh, origin validation, legacy rejection and correct expiry are verified.
