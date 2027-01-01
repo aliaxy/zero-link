@@ -10,6 +10,8 @@ import (
 	"github.com/aliaxy/zero-link/services/link-rpc/client/adminservice"
 )
 
+const refreshTokenBytes = 32
+
 // RefreshDigest is the only representation sent to the session RPCs.
 func RefreshDigest(raw string) []byte {
 	digest := sha256.Sum256([]byte(raw))

@@ -4,11 +4,10 @@ Port: 8080
 
 Auth:
   Secret: replace-with-local-management-jwt-secret
-  TokenTTLSeconds: 86400
-
-Cors:
-  AllowOrigins:
-    - "http://localhost:5173"
+  TokenTTLSeconds: 900
+  PublicOrigin: "http://localhost:5173"
+  CookiePath: "/api/admin"
+  AllowInsecureLoopback: true
 
 MaxConns: 1000
 MaxBytes: 1048576

@@ -1,14 +1,16 @@
 ### redirect — active link (expects 302)
 # @name redirect
 # @noRedirect
-GET {{baseUrl}}/{{linkCode}}
+GET {{redirectBaseUrl}}/{{linkCode}}
 
 ### link-stats — daily PV/UV for a link
 # @name linkStats
 GET {{baseUrl}}/admin/links/{{linkId}}/stats
 Authorization: Bearer {{accessToken}}
+X-Zero-Link-Activity: foreground
 
 ### link-stats — with explicit date range
 # @name linkStatsRange
 GET {{baseUrl}}/admin/links/{{linkId}}/stats?from={{fromDate}}&to={{toDate}}
 Authorization: Bearer {{accessToken}}
+X-Zero-Link-Activity: foreground

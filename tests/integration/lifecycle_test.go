@@ -12,8 +12,10 @@ import (
 
 // TestLinkLifecycle follows one link exclusively through the public HTTP API.
 func TestLinkLifecycle(t *testing.T) {
-	token := doLogin(t, testAdminUsername, testAdminPassword)
-	t.Log("lifecycle login status=200")
+	client, original := loginSession(t, testAdminUsername, testAdminPassword)
+	t.Log("lifecycle login status=200 cookie=true")
+	token := refreshSession(t, client)
+	t.Log("lifecycle refresh status=200 rotated=true")
 	destination := uniqueURL("lifecycle")
 	id, code := createLink(t, token, destination)
 	t.Log("lifecycle create status=200")
@@ -36,4 +38,10 @@ func TestLinkLifecycle(t *testing.T) {
 	assertStatusAndClose(t, resp, http.StatusForbidden)
 	t.Log("lifecycle blocked status=403")
 	stats.observeDisabled(t, before)
+	logoutSession(t, client)
+	t.Log("lifecycle logout status=200 deleted=true")
+	for _, jwt := range []string{original, token} {
+		assertSessionLost(t, jwt)
+	}
+	t.Log("lifecycle revoked status=401")
 }

@@ -179,7 +179,7 @@ See the [evolution design](18-optimization-and-agent-evolution.md) for acceptanc
   with [login](../services/link-api/internal/logic/admin/loginlogic.go). Reading
   `data.token` leaves the browser without the returned access JWT. Use the HTTP
   examples for protected calls until login and refresh recovery are tested.
-- **M1 · Session rotation.** [Redis rotation](../services/link-api/internal/auth/refreshtoken.go)
+- **M1 · Session rotation.** `auth/refreshtoken.go` at M0
   reads and deletes separately. Concurrent refreshes may both succeed. Password
   change can succeed despite revocation failure, and issued JWTs last until expiry.
 - **M2 · Code ownership.** [Creation](../services/link-rpc/internal/logic/linkservice/createshortlinklogic.go)

@@ -229,6 +229,18 @@ excluding reserved SPA routes such as `/login` and `/links`.
 the example. The detail view falls back to the browser origin when it is unset.
 
 The [auth store](../web/admin/src/stores/auth.js) still expects `data.token`.
-Login supplies `data.access_token` and `data.refresh_token`. The browser cannot
-reliably establish or renew a session. Use HTTP requests for backend validation
-until M1. A successful SPA build verifies compilation only.
+Use HTTP requests for backend validation until M1-05.
+
+## Session settings
+
+Update ignored local YAML files from the [API](../etc/link-api.example.yaml)
+and [RPC](../etc/link-rpc.example.yaml) examples. Preserve private values.
+Replace `Cors` with `Auth.PublicOrigin`, `Auth.CookiePath` and
+`Auth.AllowInsecureLoopback`. Set the access TTL to 900 seconds and add the
+RPC `Session` section. Apply migration `000004` before using the session APIs.
+
+The example expects `http://localhost:5173` through Vite, with cookie path
+`/api/admin`. For direct HTTP tools without Vite choose `http://127.0.0.1:8080`
+and `/admin` instead. Both development profiles explicitly allow loopback HTTP.
+Use matching [HTTP variables](../tests/httpyac/README.md) and start a fresh jar
+when switching profiles.

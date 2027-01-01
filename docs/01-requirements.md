@@ -11,7 +11,7 @@ redirects, basic analytics, and a simple management UI.
 
 - Administrators can log in with username and password.
 - The system returns an access JWT and an opaque refresh token after successful login.
-- Login accepts credentials and refresh accepts a refresh token. Other management APIs require the access JWT.
+- Login accepts credentials. Refresh and logout use an HttpOnly cookie. Other management APIs require the access JWT.
 - Public redirect APIs do not require authentication.
 
 ### Short-Link Creation

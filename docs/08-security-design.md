@@ -12,33 +12,38 @@
 
 - Administrators authenticate with username and password.
 - Passwords are stored using bcrypt (`bcrypt.DefaultCost`).
-- Login returns `data.access_token` and `data.refresh_token` with expiry timestamps.
-  The API validates access JWTs locally. Both committed configurations set
-  `Auth.TokenTTLSeconds` to 86,400 seconds. Changing a password leaves issued JWTs
-  valid until expiry.
-- Redis stores refresh hashes with a seven-day TTL. [Rotation](../services/link-api/internal/auth/refreshtoken.go)
-  reads the old hash, removes it and issues a replacement in separate operations.
-  A sequential replay normally fails. Two concurrent requests can both read the
-  original value before deletion. Redis errors can surface as a 401.
-- [Password change](../services/link-api/internal/logic/admin/changepasswordlogic.go)
-  calls `RevokeAll` after updating the password. Revocation errors are logged and
-  the handler still reports password-change success.
-- M1 covers rotation, revocation and the [SPA](../web/admin/src/stores/auth.js),
-  which still reads `data.token`. Use the [manual HTTP flow](../tests/httpyac/README.md)
-  to validate the current backend.
+- [Login and rotation](06-api-design.md#management-http-api) return a session-bound
+  access JWT and set an opaque cookie. The API generates 32 random bytes per
+  credential and passes only its SHA-256 digest to the session RPCs. MySQL
+  retains consumed digests to detect replay. A second use revokes that login.
+- The API checks JWT signatures, expiry and session identity. The RPC checks the
+  active owner and session on the primary. Logout revokes one login. Password
+  change revokes all of the owner's sessions in the password transaction.
+- Only authenticated foreground requests advance the idle deadline. The activity
+  header is a client hint. It cannot move the absolute deadline. Equality with
+  either deadline ends the session.
+- The SPA still expects `data.token`. Keep mixed versions out of deployment and
+  use the [manual HTTP flow](../tests/httpyac/README.md) during M1.
 
 ## Startup Config Validation
 
 The [API](../services/link-api/link.go) and [RPC](../services/link-rpc/link.go)
 load configuration with `conf.MustLoad`. Missing sections and type errors retain the
 loader's diagnostics. After loading, [MustValidate](../services/link-api/pkg/configvalidator/configvalidator.go)
-checks the struct tags before either service initializes dependencies or opens listeners.
-A failed tag check uses `logx.Error` to write one JSON error to stderr, then exits with
+checks the struct tags and origin profile before either service initializes dependencies or opens listeners.
+A failed validation check uses `logx.Error` to write one JSON error to stderr, then exits with
 status 1. The message names the rejected fields, for example `invalid config: Auth.Secret`.
 It omits configuration values and the stack trace.
 
 - Set `Auth.Secret` to a unique random secret of at least 32 characters.
-- Set `Auth.TokenTTLSeconds` to a positive number of seconds.
+- The examples set `Auth.TokenTTLSeconds` to 900 and RPC `Session.IdleSeconds`
+  and `Session.AbsoluteSeconds` to 1800 and 28800. Use positive durations that
+  fit a Go duration. Idle must not exceed absolute. JWT expiry is capped at the
+  earlier session deadline.
+- Use a single HTTPS origin without a path, credentials, query or fragment for
+  `Auth.PublicOrigin`. Set `Auth.AllowInsecureLoopback` to false. Only local
+  HTTP profiles on localhost or a loopback address may set it to true.
+- Set `Auth.CookiePath` to `/api/admin` through the proxy or `/admin` for direct clients.
 - Supply a nonempty private `Analytics.IPSalt` for link-rpc.
 - Keep both API rate limits positive. The same validator enforces their existing tags.
 
@@ -47,7 +52,7 @@ that a key is private or randomly generated. See the [startup regression test](1
 
 ## Authorization
 
-- All management endpoints except login and refresh require an access JWT.
+- All management endpoints except login, refresh and logout require an access JWT.
 - Public redirect endpoints do not require login.
 - Future multi-admin support should add explicit role checks before adding new administrator operations.
 
@@ -79,9 +84,9 @@ that a key is private or randomly generated. See the [startup regression test](1
   (`rl:redirect:ip:{ip}`).
 - `POST /admin/login` and `POST /admin/refresh` share a separate quota of
   10 requests per minute per IP (`rl:login:ip:{ip}`).
-- Both quotas use the [same middleware](../services/link-api/internal/middleware/ipratelimitmiddleware.go).
-  It returns plain-text HTTP 429 on quota rejection or a Redis error.
-  See the [M2 risks](21-m0-verification.md#known-limitations).
+- The login and refresh limiter returns JSON 429 for a quota denial and 503
+  for Redis failures. Logout and password revocation use MySQL independently.
+  The public redirect limiter still returns plain-text 429 for either failure.
 - [Client IP extraction](../services/link-api/pkg/httputil/ip.go) uses the first
   `X-Forwarded-For` value only when the direct peer is trusted. Otherwise it
   uses the peer address. Configure trusted proxies to sanitize incoming headers.
@@ -103,7 +108,9 @@ redact them before sharing. Review output against these requirements.
 
 ## Web Security
 
-- Management UI should use HttpOnly and SameSite cookies if cookie-based auth is chosen.
+- Require exact Origin and `X-Zero-Link-CSRF: 1` on the three cookie endpoints.
+  Use a same-origin proxy. The host-only cookie uses HttpOnly, SameSite=Strict
+  and Secure in production. The API grants no cross-origin credentials.
 - Set basic security headers for browser routes.
 - Do not rely on client-side authorization.
 - Escape all rendered user-controlled text.

@@ -30,10 +30,11 @@ func main() {
 	configvalidator.MustValidate(c)
 	httpx.SetErrorHandlerCtx(apierror.ErrorHandler)
 
+	// Framework request dumps include passwords, Bearer tokens and cookies on errors.
+	c.Middlewares.Log = false
 	server := rest.MustNewServer(c.RestConf)
 	defer server.Stop()
 
-	server.Use(middleware.NewCorsMiddleware(c.Cors.AllowOrigins).Handle)
 	server.Use(middleware.SecurityHeadersMiddleware)
 
 	ctx := svc.NewServiceContext(c)

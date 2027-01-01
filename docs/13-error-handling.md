@@ -26,10 +26,9 @@ Management API JSON error codes (the `code` field in the response envelope):
 ## HTTP Mapping
 
 The login and refresh routes share a [per-IP quota](08-security-design.md#abuse-prevention).
-Quota rejection and limiter failures both return HTTP 429 with a plain-text
-`Too Many Requests` body before the JSON handler runs. For password changes,
-an incorrect old password produces HTTP 401 `UNAUTHENTICATED` even with a valid
-access JWT.
+A quota denial returns JSON 429. A limiter error returns 503. Follow the
+[session error table](06-api-design.md#authentication-and-token-configuration)
+for expiry, revocation, wrong passwords and ambiguous mutation outcomes.
 
 Management JSON responses follow these mappings.
 

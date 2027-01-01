@@ -2,21 +2,17 @@
 
 ## HTTP Conventions
 
-- Management handlers return JSON. The login and refresh limiter can return plain-text HTTP 429.
+- Management handlers return JSON.
 - Redirects use HTTP 302 on success and plain text on errors.
 - Internal technical errors are logged server-side and exposed as stable public error codes.
-- Login uses credentials and refresh uses a refresh token in the request body.
-  All other management endpoints require `Authorization: Bearer <access_token>`.
-- The separate SPA still expects a single token. See [M1 limitations](21-m0-verification.md).
+- Login, refresh and logout require the [session headers](#authentication-and-token-configuration).
+  Other management endpoints require `Authorization: Bearer <access_token>`.
+- Use the [HTTP examples](../tests/httpyac/README.md) until the SPA changes in M1-05.
 
 ## Response Envelope
 
-The [shared limiter](08-security-design.md#abuse-prevention) runs before login
-and refresh handlers. On HTTP 429 it returns plain text outside the JSON envelope.
-Check the status before attempting JSON decoding.
-
 Management handlers wrap response data as shown below. Most successes use `OK`.
-The stats endpoint uses `SUCCESS`. Password change returns code and message only.
+The stats endpoint uses `SUCCESS`. Logout or password change returns code and message only.
 
 Success:
 
@@ -41,141 +37,84 @@ Common public error codes:
 
 - `OK`: request completed successfully.
 - `INVALID_ARGUMENT`: request body, path parameter, or query parameter is invalid.
-- `UNAUTHENTICATED`: token is missing, malformed, expired, or invalid.
+- `UNAUTHENTICATED`: access token is missing, malformed or invalid.
 - `PERMISSION_DENIED`: authenticated administrator is not allowed to perform the action.
-- `NOT_FOUND`: requested administrator or short link does not exist, is disabled for auth, or is soft deleted.
+- `NOT_FOUND`: requested short link does not exist or is soft deleted.
 - `CONFLICT`: custom short code already exists.
 - `INTERNAL`: unexpected server-side failure.
 
 ## Authentication And Token Configuration
 
-Administrator authentication uses a dual-token scheme:
+The API verifies the signed access JWT, including `admin_id`, `username`, `sid`,
+`iat` and `exp`. Every protected request then checks the owner and session on
+the MySQL primary through `ValidateAdminSession`. Session loss takes effect on
+the next check. Public redirects skip this RPC.
 
-- **Access token** — a stateless JWT signed with `Auth.Secret`. Both example
-  and Compose configurations set `Auth.TokenTTLSeconds` to 86,400 (24 hours).
-- **Refresh token** — an opaque 32-byte random value with a seven-day TTL.
-  Redis holds the SHA-256 hash in `zl:rt:{hash}` and a per-admin index.
-  Replace both client values after rotation. See [rotation limits](08-security-design.md).
+Use the browser's external origin and paths. The proxy strips `/api` before routing.
+Login, refresh and logout require exactly one `Origin` matching `Auth.PublicOrigin`
+and one `X-Zero-Link-CSRF: 1` header. Omit query parameters. The API sets a
+host-only `zero_link_refresh` cookie with `HttpOnly`, `SameSite=Strict`, an absolute
+expiry and the configured public path. Production requires HTTPS and `Secure`.
+See [startup settings](08-security-design.md#startup-config-validation).
 
-Configuration fields:
+For owner-triggered protected requests send `X-Zero-Link-Activity: foreground`.
+Omit it on automated reads and recovery. The response header
+`X-Zero-Link-Idle-Expires-At` carries the current idle deadline after successful
+authorization. Login, refresh and protected responses use `Cache-Control: no-store`.
 
-- `Auth.Secret`: signing secret for access JWTs. Supply at least 32 characters.
-  See [startup validation](08-security-design.md#startup-config-validation).
-- `Auth.TokenTTLSeconds` sets the access token lifetime in seconds and must be positive.
+| HTTP | Code                       | Client action                                                                                                       |
+| ---- | -------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 400  | `INVALID_ARGUMENT`         | Correct invalid values such as passwords over 72 bytes.                                                             |
+| 400  | `BAD_REQUEST`              | Correct malformed input or unexpected session bodies.                                                               |
+| 401  | `INVALID_CREDENTIALS`      | Check the login credentials.                                                                                        |
+| 401  | `UNAUTHENTICATED`          | Supply a valid, session-bound Bearer JWT.                                                                           |
+| 401  | `ACCESS_EXPIRED`           | Only this code allows renewal after a protected request. Retry a query once, never replay writes.                   |
+| 401  | `SESSION_INVALID`          | Sign in again. The session or refresh cookie is missing, expired, revoked or invalid.                               |
+| 403  | `CURRENT_PASSWORD_INVALID` | Ask for the current password again.                                                                                 |
+| 403  | `ORIGIN_REJECTED`          | Check the origin and dedicated request header.                                                                      |
+| 429  | `RATE_LIMITED`             | Wait for the shared login and refresh quota to reset.                                                               |
+| 503  | `SERVICE_UNAVAILABLE`      | Pause protected work. Allow explicit retry after recovery.                                                          |
+| 503  | `OUTCOME_UNKNOWN`          | The mutation may have committed. Never retry rotation. Require login or verify credentials after a password change. |
 
-Configuration rules:
-
-- Example configuration documents the fields with non-secret placeholder values.
-- Local ignored configuration stores machine-local development values.
-- Real secrets must not be committed.
-- Access token claims include the administrator ID and username.
-- Management handlers must reject missing, malformed, expired, or invalid bearer tokens before calling business RPC methods.
-- Refresh token rotation must be the only way to extend a session; access tokens cannot be renewed directly.
+Treat lost mutation responses and unrecognized gateway errors as ambiguous.
+Keep logout pending until confirmed. Do not restore a pending session.
 
 ## Management HTTP API
 
 ### POST /admin/login
 
-Authenticates an administrator and returns a pair of tokens.
-
-Authentication:
-
-- Not required.
-
-Request:
+Send JSON with `username` and `password`. Success creates an independent session,
+sets the refresh cookie and returns HTTP 200 with this `data` shape.
 
 ```json
 {
-  "username": "admin",
-  "password": "secret"
+  "access_token": "<jwt>",
+  "access_token_expires_at": "2026-06-17T08:00:00Z",
+  "idle_expires_at": "2026-06-17T08:15:00Z",
+  "absolute_expires_at": "2026-06-17T15:45:00Z",
+  "admin": { "id": 1, "username": "admin", "status": 1 }
 }
 ```
-
-Response data:
-
-```json
-{
-  "access_token": "jwt-token",
-  "access_token_expires_at": "2026-06-11T07:45:00Z",
-  "refresh_token": "opaque-random-token",
-  "refresh_token_expires_at": "2026-06-17T07:45:00Z",
-  "admin": {
-    "id": 1,
-    "username": "admin"
-  }
-}
-```
-
-Errors:
-
-- `BAD_REQUEST` for a missing required field and `INVALID_ARGUMENT` for an empty username or password.
-- `UNAUTHENTICATED` for invalid credentials or inactive administrators.
-- `INTERNAL` for unexpected authentication failures.
-- Plain-text `429 Too Many Requests` on shared login/refresh quota exhaustion or limiter error.
 
 ### POST /admin/refresh
 
-Send the current refresh token in JSON. On success, save the new access and
-refresh tokens. Concurrent refresh attempts are unsafe until M1.
+Send an empty request with the cookie. Success replaces the cookie and returns the
+same data shape as login. Rotation leaves both session deadlines unchanged.
+Presenting an already consumed credential revokes that login, including any
+winning concurrent rotation. An unknown value cannot revoke a session.
 
-Authentication:
+### POST /admin/logout
 
-- Not required (uses refresh token in body).
-- Subject to `LoginRateLimitMiddleware` (10 req/min per IP).
-
-Request:
-
-```json
-{
-  "refresh_token": "opaque-random-token"
-}
-```
-
-Response data:
-
-```json
-{
-  "access_token": "new-jwt-token",
-  "access_token_expires_at": "2026-06-11T08:00:00Z",
-  "refresh_token": "new-opaque-token",
-  "refresh_token_expires_at": "2026-06-17T08:00:00Z"
-}
-```
-
-Errors:
-
-- `UNAUTHENTICATED` for an invalid, expired, or already-rotated refresh token.
-- Plain-text `429 Too Many Requests` on shared login/refresh quota exhaustion or limiter error.
+Send an empty request with the cookie. No access JWT is needed. A successful
+response expires the cookie at its original path. Repeated logout succeeds,
+including after the cookie has been deleted. Other logins remain valid.
 
 ### PATCH /admin/password
 
-Changes the authenticated administrator's password and attempts refresh-token revocation.
-
-Authentication:
-
-- Required.
-
-Request:
-
-```json
-{
-  "old_password": "current-secret",
-  "new_password": "new-secret"
-}
-```
-
-Errors:
-
-- HTTP 400 `BAD_REQUEST` for a missing required field and `INVALID_ARGUMENT` for an empty password.
-- HTTP 401 `UNAUTHENTICATED` for a missing or invalid access JWT, inactive administrator
-  or incorrect old password. This status alone cannot identify an expired access JWT.
-- HTTP 404 `NOT_FOUND` if the administrator lookup fails.
-
-Notes:
-
-- Existing access JWTs remain valid until expiry.
-- Revocation errors are logged after password change. A successful response
-  does not establish that every refresh session was removed.
+Send the Bearer JWT and JSON fields `old_password` and `new_password`.
+Success changes the password and revokes every session in one transaction,
+expires the cookie and requires a new login on every device. Already authorized
+business requests can complete.
 
 ### GET /admin/profile
 
@@ -200,7 +139,8 @@ Response data:
 Errors:
 
 - `UNAUTHENTICATED` for missing or invalid bearer token.
-- `NOT_FOUND` for a missing or inactive administrator.
+- `SESSION_INVALID` for a missing or inactive administrator or a revoked session.
+- `ACCESS_EXPIRED` for a signed, expired token whose owner and session remain active.
 
 ### POST /admin/links
 
@@ -394,6 +334,14 @@ Errors:
 
 API handlers own HTTP parsing, response envelopes, and JWT creation or validation. RPC logic owns credential
 verification, data validation, MySQL-backed mutations, and analytics recording.
+
+### Session operations
+
+Login uses `CreateAdminSession`. Protected requests use `ValidateAdminSession`,
+including the profile read. `RotateAdminSession` and `RevokeAdminSession`
+receive only credential digests. `ChangeSessionPassword` binds the change to
+the authenticated session. See [transaction ordering](22-m1-admin-sessions.md#ordering-and-failure-cases).
+The following legacy admin RPCs remain available internally.
 
 ### AuthenticateAdmin
 

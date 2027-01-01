@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/aliaxy/zero-link/services/link-api/pkg/httputil"
+
 	"github.com/zeromicro/go-zero/core/limit"
 	"github.com/zeromicro/go-zero/core/stores/redis"
 )
@@ -34,10 +35,14 @@ func NewIPRateLimitMiddleware(
 	}
 }
 
+func (m *IPRateLimitMiddleware) take(r *http.Request) (int, error) {
+	return m.limiter.TakeCtx(r.Context(), httputil.ExtractClientIP(r, m.trustedProxies))
+}
+
 // Handle rejects requests that exceed the per-IP quota with 429 Too Many Requests.
 func (m *IPRateLimitMiddleware) Handle(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		code, err := m.limiter.TakeCtx(r.Context(), httputil.ExtractClientIP(r, m.trustedProxies))
+		code, err := m.take(r)
 		if err != nil || code == limit.OverQuota {
 			http.Error(w, http.StatusText(http.StatusTooManyRequests), http.StatusTooManyRequests)
 			return

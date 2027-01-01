@@ -37,9 +37,8 @@ Implemented structured log points:
 
 | Layer    | Location                    | Event                                   | Fields                          |
 | -------- | --------------------------- | --------------------------------------- | ------------------------------- |
-| link-api | `loginlogic.go`             | login attempt                           | username                        |
-| link-api | `loginlogic.go`             | login failed                            | username, reason                |
-| link-api | `loginlogic.go`             | login success                           | admin_id, username              |
+| link-api | `loginlogic.go`             | login success                           | admin_id                        |
+| link-api | `changepasswordlogic.go`    | change password success                 | admin_id                        |
 | link-api | `authmiddleware.go`         | admin authenticated                     | admin_id, username              |
 | link-api | `redirectlogic.go`          | redirect rpc failed                     | code, error                     |
 | link-api | `redirectlogic.go`          | redirect resolved                       | code, url                       |

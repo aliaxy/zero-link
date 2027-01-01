@@ -31,7 +31,7 @@ func NewChangePasswordLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Ch
 	}
 }
 
-// ChangePassword updates the administrator password and revokes all refresh tokens.
+// ChangePassword updates the administrator password and revokes all sessions.
 func (l *ChangePasswordLogic) ChangePassword(
 	req *types.ChangePasswordRequest,
 ) (resp *types.ChangePasswordResponse, err error) {
@@ -40,27 +40,15 @@ func (l *ChangePasswordLogic) ChangePassword(
 		return nil, apierror.ErrUnauthenticated
 	}
 
-	_, err = l.svcCtx.AdminRPC.ChangePassword(l.ctx, &adminservice.ChangePasswordRequest{
+	_, err = l.svcCtx.AdminRPC.ChangeSessionPassword(l.ctx, &adminservice.ChangeSessionPasswordRequest{
+		SessionId:   subject.SessionID,
 		AdminId:     subject.ID,
 		OldPassword: req.OldPassword,
 		NewPassword: req.NewPassword,
 	})
 	if err != nil {
-		l.Infow("change password failed",
-			logx.Field("admin_id", subject.ID),
-			logx.Field("error", err.Error()),
-		)
-		return nil, apierror.FromRPCError(err)
+		return nil, apierror.MutationFailure(err, apierror.InvalidSession)
 	}
-
-	// Revoke all refresh tokens so existing sessions must re-login.
-	if revokeErr := l.svcCtx.RefreshTokenStore.RevokeAll(l.ctx, subject.ID); revokeErr != nil {
-		l.Errorw("revoke refresh tokens failed",
-			logx.Field("admin_id", subject.ID),
-			logx.Field("error", revokeErr.Error()),
-		)
-	}
-
 	l.Infow("change password success", logx.Field("admin_id", subject.ID))
 	return &types.ChangePasswordResponse{Code: "OK", Message: "ok"}, nil
 }

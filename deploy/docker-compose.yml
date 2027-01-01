@@ -103,7 +103,9 @@ services:
     container_name: zero-link-api
     environment:
       LINK_API_AUTH_SECRET: ${LINK_API_AUTH_SECRET}
-      LINK_API_CORS_ORIGIN: ${LINK_API_CORS_ORIGIN:-http://localhost:8080}
+      LINK_API_PUBLIC_ORIGIN: ${LINK_API_PUBLIC_ORIGIN:?set the external management origin}
+      LINK_API_COOKIE_PATH: ${LINK_API_COOKIE_PATH:-/api/admin}
+      LINK_API_ALLOW_INSECURE_LOOPBACK: ${LINK_API_ALLOW_INSECURE_LOOPBACK:-false}
     ports:
       - "8080:8080"
     depends_on:

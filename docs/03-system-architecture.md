@@ -30,7 +30,7 @@ Responsibilities:
 
 - Expose management HTTP APIs.
 - Expose `GET /{code}` redirect route.
-- Use Redis directly for login and redirect quotas and refresh sessions.
+- Use Redis directly for login and redirect quotas. Check sessions through AdminService.
 - Queue visit jobs after HTTP 302 responses.
 - Validate HTTP request shape.
 - Apply administrator authentication middleware.
@@ -56,7 +56,7 @@ The RPC service is the primary boundary for business rules.
 
 Responsibilities:
 
-- Store administrator accounts.
+- Store administrator accounts and authorize sessions on the primary.
 - Store short-link source-of-truth records.
 - Store visit events.
 - Store aggregated statistics.
@@ -67,7 +67,6 @@ Responsibilities:
 
 - Cache short-code resolution data.
 - Hold rate-limit counters.
-- Store refresh-token hashes and per-admin sets.
 - Publish code creation notifications to RPC instances.
 
 ### Management UI

@@ -6,11 +6,14 @@ package middleware
 import (
 	"net/http"
 
+	"github.com/aliaxy/zero-link/services/link-api/internal/apierror"
+
+	"github.com/zeromicro/go-zero/core/limit"
 	"github.com/zeromicro/go-zero/core/stores/redis"
 )
 
 // LoginRateLimitMiddleware limits login attempts per client IP to prevent brute force attacks.
-// It delegates to IPRateLimitMiddleware with a per-minute window.
+// It shares a one-minute window across login and refresh.
 type LoginRateLimitMiddleware struct {
 	inner *IPRateLimitMiddleware
 }
@@ -24,5 +27,15 @@ func NewLoginRateLimitMiddleware(store *redis.Redis, quota int, trustedProxies [
 
 // Handle rejects excessive login attempts with 429 Too Many Requests.
 func (m *LoginRateLimitMiddleware) Handle(next http.HandlerFunc) http.HandlerFunc {
-	return m.inner.Handle(next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		code, err := m.inner.take(r)
+		switch {
+		case err != nil:
+			apierror.Unavailable.Write(w)
+		case code == limit.OverQuota:
+			apierror.RateLimited.Write(w)
+		default:
+			next(w, r)
+		}
+	}
 }

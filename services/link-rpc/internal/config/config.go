@@ -43,12 +43,19 @@ type CuckooConfig struct {
 	Capacity uint
 }
 
+// SessionConfig bounds each independent login.
+type SessionConfig struct {
+	IdleSeconds     int64 `json:"IdleSeconds" validate:"gt=0,lte=9223372036"`
+	AbsoluteSeconds int64 `json:"AbsoluteSeconds" validate:"gt=0,lte=9223372036,gtefield=IdleSeconds"`
+}
+
 // Config contains the RPC server and dependency settings.
 type Config struct {
 	zrpc.RpcServerConf
 	Dependencies DependenciesConfig
 	CacheRedis   cache.CacheConf
 	Analytics    AnalyticsConfig
+	Session      SessionConfig
 	Retention    RetentionConfig
 	Cuckoo       CuckooConfig
 }

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -46,5 +47,15 @@ func TestLoginRateLimitMiddleware_BlocksOnOverQuota(t *testing.T) {
 
 	if recorder.Code != http.StatusTooManyRequests {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusTooManyRequests)
+	}
+}
+
+func TestLoginRateLimiterFailures(t *testing.T) {
+	mw := &LoginRateLimitMiddleware{inner: newIPMiddlewareWithStub(limit.OverQuota, errors.New("redis unavailable"))}
+	w := httptest.NewRecorder()
+	mw.Handle(func(http.ResponseWriter, *http.Request) { t.Fatal("unexpected admission") })(
+		w, httptest.NewRequest(http.MethodPost, "/admin/refresh", nil))
+	if w.Code != 503 {
+		t.Fatal("limiter error incorrectly reported as a denial")
 	}
 }

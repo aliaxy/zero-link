@@ -28,7 +28,7 @@ type ServiceContext struct {
 	IPRateLimitMiddleware    rest.Middleware
 	LoginRateLimitMiddleware rest.Middleware
 	TokenManager             *auth.TokenManager
-	RefreshTokenStore        auth.RefreshTokenIssuer
+	SessionOriginMiddleware  rest.Middleware
 	Redis                    *redis.Redis
 	HealthRPC                healthservice.HealthService
 	AdminRPC                 adminservice.AdminService
@@ -48,6 +48,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		zrpc.DontLogClientContentForMethod("/" + linkv1.AdminService_ServiceDesc.ServiceName + "/" + method.MethodName)
 	}
 	rpcClient := zrpc.MustNewClient(c.LinkRPC)
+	adminRPC := adminservice.NewAdminService(rpcClient)
 	analyticsRPC := analyticsservice.NewAnalyticsService(rpcClient)
 	redisClient := redis.MustNewRedis(c.Redis)
 
@@ -55,12 +56,12 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	proc.AddShutdownListener(am.Stop)
 
 	return &ServiceContext{
-		Config:              c,
-		TokenManager:        tokenManager,
-		RefreshTokenStore:   auth.NewRefreshTokenStore(redisClient),
-		Redis:               redisClient,
-		AuthMiddleware:      middleware.NewAuthMiddleware(tokenManager).Handle,
-		AnalyticsMiddleware: am.Handle,
+		Config:                  c,
+		TokenManager:            tokenManager,
+		SessionOriginMiddleware: middleware.NewSessionOriginMiddleware(c.Auth.PublicOrigin).Handle,
+		Redis:                   redisClient,
+		AuthMiddleware:          middleware.NewAuthMiddleware(tokenManager, adminRPC).Handle,
+		AnalyticsMiddleware:     am.Handle,
 		IPRateLimitMiddleware: middleware.NewIPRateLimitMiddleware(
 			redisClient, 1, c.RateLimit.RedirectPerIPPerSecond, "rl:redirect:ip:", c.RateLimit.TrustedProxies,
 		).Handle,
@@ -68,7 +69,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 			redisClient, c.RateLimit.LoginPerIPPerMinute, c.RateLimit.TrustedProxies,
 		).Handle,
 		HealthRPC:    healthservice.NewHealthService(rpcClient),
-		AdminRPC:     adminservice.NewAdminService(rpcClient),
+		AdminRPC:     adminRPC,
 		LinkRPC:      linkservice.NewLinkService(rpcClient),
 		AnalyticsRPC: analyticsRPC,
 	}

@@ -63,7 +63,9 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	}
 	primary := sql.OpenDB(connector)
 	primary.SetMaxOpenConns(16)
-	sessions := model.NewSessionStore(primary, time.Now, 30*time.Minute, 8*time.Hour)
+	sessions := model.NewSessionStore(primary, time.Now,
+		time.Duration(c.Session.IdleSeconds)*time.Second, time.Duration(c.Session.AbsoluteSeconds)*time.Second,
+	)
 	rootCtx, rootCancel := context.WithCancel(context.Background())
 
 	// Subscribe before loading DB to avoid a race window where a newly created

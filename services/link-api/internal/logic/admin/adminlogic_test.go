@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/aliaxy/zero-link/services/link-api/internal/auth"
 	"github.com/aliaxy/zero-link/services/link-api/internal/middleware"
@@ -14,47 +15,22 @@ import (
 	"google.golang.org/grpc"
 )
 
-// fakeRefreshTokenStore is an in-memory stub for tests.
-type fakeRefreshTokenStore struct{}
-
-func (fakeRefreshTokenStore) Issue(_ context.Context, _ int64) (string, error) {
-	return "fake-refresh-token", nil
-}
-
-func (fakeRefreshTokenStore) Rotate(_ context.Context, _ string) (string, int64, error) {
-	return "fake-refresh-token-new", 42, nil
-}
-
-func (fakeRefreshTokenStore) RevokeAll(_ context.Context, _ int64) error { return nil }
-
 // fakeAdminService embeds AdminService so only exercised methods need overriding.
 type fakeAdminService struct {
 	adminservice.AdminService
-	authResp    *adminservice.AuthenticateAdminResponse
-	profileResp *adminservice.GetAdminProfileResponse
-	err         error
+	authResp *adminservice.CreateAdminSessionResponse
+	err      error
 }
 
-func (f fakeAdminService) AuthenticateAdmin(
+func (f fakeAdminService) CreateAdminSession(
 	_ context.Context,
-	_ *adminservice.AuthenticateAdminRequest,
+	_ *adminservice.CreateAdminSessionRequest,
 	_ ...grpc.CallOption,
-) (*adminservice.AuthenticateAdminResponse, error) {
+) (*adminservice.CreateAdminSessionResponse, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	return f.authResp, nil
-}
-
-func (f fakeAdminService) GetAdminProfile(
-	_ context.Context,
-	_ *adminservice.GetAdminProfileRequest,
-	_ ...grpc.CallOption,
-) (*adminservice.GetAdminProfileResponse, error) {
-	if f.err != nil {
-		return nil, f.err
-	}
-	return f.profileResp, nil
 }
 
 // fakeLinkService embeds LinkService so only exercised methods need overriding.
@@ -129,20 +105,23 @@ func TestLoginLogic_Login(t *testing.T) {
 		TokenTTLSeconds: 3600,
 	})
 	svcCtx := &svc.ServiceContext{
-		TokenManager:      tokenManager,
-		RefreshTokenStore: fakeRefreshTokenStore{},
+		TokenManager: tokenManager,
 		AdminRPC: fakeAdminService{
-			authResp: &adminservice.AuthenticateAdminResponse{
-				Admin: &adminservice.AdminProfile{
-					Id:       42,
-					Username: "admin",
+			authResp: &adminservice.CreateAdminSessionResponse{
+				Session: &adminservice.AdminSession{
+					SessionId: make([]byte, 16), IdleExpiresUnixMicros: time.Now().Add(time.Hour).UnixMicro(),
+					AbsoluteExpiresUnixMicros: time.Now().Add(2 * time.Hour).UnixMicro(),
+					Admin: &adminservice.AdminProfile{
+						Id:       42,
+						Username: "admin",
+					},
 				},
 			},
 		},
 	}
 
 	logic := NewLoginLogic(context.Background(), svcCtx)
-	resp, err := logic.Login(&types.LoginRequest{
+	grant, err := logic.Login(&types.LoginRequest{
 		Username: "admin",
 		Password: "zerolink",
 	})
@@ -150,13 +129,14 @@ func TestLoginLogic_Login(t *testing.T) {
 		t.Fatalf("Login() error = %v", err)
 	}
 
+	resp := grant.Response
 	if resp.Code != "OK" {
 		t.Fatalf("response code = %q, want OK", resp.Code)
 	}
 	if resp.Data.AccessToken == "" {
 		t.Fatal("response access_token is empty")
 	}
-	if resp.Data.RefreshToken == "" {
+	if grant.CookieValue == "" {
 		t.Fatal("response refresh_token is empty")
 	}
 	if resp.Data.Admin.Id != 42 {
@@ -288,18 +268,7 @@ func sampleRPCLinkSummary() *linkservice.ShortLinkSummary {
 }
 
 func TestProfileLogic_Profile(t *testing.T) {
-	svcCtx := &svc.ServiceContext{
-		AdminRPC: fakeAdminService{
-			profileResp: &adminservice.GetAdminProfileResponse{
-				Admin: &adminservice.AdminProfile{
-					Id:       42,
-					Username: "admin",
-					Status:   1,
-				},
-			},
-		},
-	}
-
+	svcCtx := &svc.ServiceContext{}
 	ctx := middleware.ContextWithAdminSubject(context.Background(), auth.AdminSubject{
 		ID:       42,
 		Username: "admin",
