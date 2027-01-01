@@ -94,12 +94,15 @@ See [M0 verification](docs/21-m0-verification.md) for evidence and remaining gap
 ## Git Rules
 
 - Do not make task changes directly on `main`.
-- Create a task branch from `main` before implementation work.
+- From M1 onward, use one plain branch and one PR per milestone. Start from current `main` once,
+  then keep related tasks on that branch. M1 uses `feat/m1-admin-sessions`.
+- Explain, review and test each task locally. Fix findings and review again before recording
+  one or more focused commits per task. Keep unrelated standalone work on its own branch.
 - Choose branch prefixes by task type: `docs/`, `chore/`, `feat/`, `fix/`, `ci/`.
 - Example branch names: `feat/link-redirect`, `fix/cache-invalidation`.
 - Before creating any commit, show the intended staged changes and commit message, then wait for explicit user confirmation.
 - Do not add Co-Authored-By or any model attribution to commit messages.
-- Do not use git worktrees. Create a plain branch with `git checkout -b <type>/<name>` for task isolation.
+- Do not use git worktrees. Create a plain branch with `git checkout -b <type>/<name>` for isolated work.
 
 Use Conventional Commits without emoji.
 
@@ -116,5 +119,7 @@ docs: add agent development guide
 chore(deploy): add local infra compose file
 ```
 
-After authorization, use one task per PR to `main`. Review all six checks before squash and verify the main push
-before branch cleanup. For the full workflow, see `docs/17-git-workflow.md`.
+After all tasks pass local verification, review the full milestone diff. With authorization, push the
+branch and open one PR to `main`. Verify all required checks, including Frontend Session Tests once
+M1-07 adds it. Use Rebase and merge after approval. Verify the new `main` push before deleting the
+local and remote branches. See the [Git workflow](docs/17-git-workflow.md#milestone-pull-requests).
