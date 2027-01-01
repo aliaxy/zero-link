@@ -3,7 +3,9 @@ package svc
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/aliaxy/zero-link/services/link-rpc/internal/cleanup"
 	"github.com/aliaxy/zero-link/services/link-rpc/internal/config"
@@ -11,6 +13,7 @@ import (
 	"github.com/aliaxy/zero-link/services/link-rpc/internal/model"
 	"github.com/aliaxy/zero-link/services/link-rpc/pkg/filter"
 
+	"github.com/go-sql-driver/mysql"
 	goredis "github.com/redis/go-redis/v9"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/proc"
@@ -20,13 +23,20 @@ import (
 
 const codeCreatedChannel = "zl:code:created"
 
+// AdminReader routes legacy authentication and profile reads to the same primary.
+type AdminReader interface {
+	FindOne(context.Context, int64) (*model.AdminUser, error)
+	FindOneByUsername(context.Context, string) (*model.AdminUser, error)
+}
+
 // ServiceContext holds dependencies shared by link-rpc logic.
 type ServiceContext struct {
 	Config            config.Config
 	DB                sqlx.SqlConn
 	Redis             *redis.Redis
 	CodeFilter        *filter.CodeFilter
-	AdminUserModel    model.AdminUserModel
+	AdminUserModel    AdminReader
+	Sessions          *model.SessionStore
 	ShortLinkModel    model.ShortLinkModel
 	VisitEventModel   model.VisitEventModel
 	DailyStatModel    model.LinkDailyStatModel
@@ -41,6 +51,19 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	rdb := redis.MustNewRedis(c.CacheRedis[0].RedisConf)
 	cf := filter.NewCodeFilter(c.Cuckoo.Capacity)
 
+	// Session DATETIMEs are UTC even when the legacy service DSN uses loc=Local.
+	cfg, err := mysql.ParseDSN(c.Dependencies.MySQL.DataSource)
+	if err != nil {
+		panic("invalid session MySQL configuration")
+	}
+	cfg.Loc, cfg.ParseTime = time.UTC, true
+	connector, err := mysql.NewConnector(cfg)
+	if err != nil {
+		panic("invalid session MySQL connector")
+	}
+	primary := sql.OpenDB(connector)
+	primary.SetMaxOpenConns(16)
+	sessions := model.NewSessionStore(primary, time.Now, 30*time.Minute, 8*time.Hour)
 	rootCtx, rootCancel := context.WithCancel(context.Background())
 
 	// Subscribe before loading DB to avoid a race window where a newly created
@@ -52,8 +75,17 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	pubsub := pubsubClient.Subscribe(rootCtx, codeCreatedChannel)
 	go runCodeSubscription(pubsub, cf)
 
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		cleanup.RunSessions(rootCtx, sessions.Cleanup)
+	}()
 	proc.AddShutdownListener(func() {
 		rootCancel()
+		<-stopped
+		if err := primary.Close(); err != nil {
+			logx.Errorw("pool close failed", logx.Field("pool", "admin_sessions"))
+		}
 		_ = pubsub.Close()
 		_ = pubsubClient.Close()
 	})
@@ -69,11 +101,11 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	cleanupRunner.Start(rootCtx)
 
 	return &ServiceContext{
-		Config:            c,
-		DB:                db,
-		Redis:             rdb,
-		CodeFilter:        cf,
-		AdminUserModel:    model.NewAdminUserModel(db, c.CacheRedis),
+		Config:         c,
+		DB:             db,
+		Redis:          rdb,
+		CodeFilter:     cf,
+		AdminUserModel: sessions, Sessions: sessions,
 		ShortLinkModel:    shortLinkModel,
 		VisitEventModel:   model.NewVisitEventModel(db),
 		DailyStatModel:    model.NewLinkDailyStatModel(db),

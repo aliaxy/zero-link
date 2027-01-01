@@ -2,9 +2,9 @@ package adminservicelogic
 
 import (
 	"context"
+	"errors"
 
 	"github.com/aliaxy/zero-link/services/link-rpc/internal/domain"
-	"github.com/aliaxy/zero-link/services/link-rpc/internal/rpcerror"
 	"github.com/aliaxy/zero-link/services/link-rpc/internal/svc"
 	linkv1 "github.com/aliaxy/zero-link/services/link-rpc/pb/link/v1"
 
@@ -31,14 +31,16 @@ func NewChangePasswordLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Ch
 func (l *ChangePasswordLogic) ChangePassword(in *linkv1.ChangePasswordRequest) (*linkv1.ChangePasswordResponse, error) {
 	err := domain.ChangePassword(
 		l.ctx,
-		l.svcCtx.AdminUserModel,
+		l.svcCtx.Sessions,
 		in.GetAdminId(),
 		in.GetOldPassword(),
 		in.GetNewPassword(),
 	)
+	if errors.Is(err, domain.ErrWrongPassword) {
+		err = domain.ErrUnauthenticated
+	}
 	if err != nil {
-		l.Infow("change password failed", logx.Field("admin_id", in.GetAdminId()))
-		return nil, rpcerror.ToRPC(err)
+		return nil, sessionError(l.ctx, err)
 	}
 
 	l.Infow("change password success", logx.Field("admin_id", in.GetAdminId()))

@@ -29,6 +29,11 @@ func main() {
 	var c config.Config
 	conf.MustLoad(*configFile, &c, conf.UseEnv())
 	configvalidator.MustValidate(c)
+	// Admin messages contain passwords or session material, including on slow paths.
+	for _, method := range linkv1.AdminService_ServiceDesc.Methods {
+		c.Middlewares.StatConf.IgnoreContentMethods = append(c.Middlewares.StatConf.IgnoreContentMethods,
+			"/"+linkv1.AdminService_ServiceDesc.ServiceName+"/"+method.MethodName)
+	}
 	ctx := svc.NewServiceContext(c)
 
 	s := zrpc.MustNewServer(c.RpcServerConf, func(grpcServer *grpc.Server) {

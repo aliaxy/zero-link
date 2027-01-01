@@ -3,13 +3,14 @@ package domain
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/aliaxy/zero-link/services/link-rpc/internal/model"
 )
 
 const (
 	// AdminStatusActive allows an administrator to use management APIs.
-	AdminStatusActive = 1
+	AdminStatusActive = model.ActiveOwner
 	// AdminStatusDisabled blocks management authentication.
 	AdminStatusDisabled = 2
 )
@@ -19,6 +20,8 @@ var (
 	ErrInvalidArgument = errors.New("invalid argument")
 	// ErrUnauthenticated reports invalid administrator credentials.
 	ErrUnauthenticated = errors.New("unauthenticated")
+	// ErrWrongPassword distinguishes a failed password confirmation from an invalid session.
+	ErrWrongPassword = errors.New("incorrect current password")
 	// ErrNotFound reports a missing or hidden management resource.
 	ErrNotFound = errors.New("not found")
 	// ErrConflict reports a duplicate management resource.
@@ -34,12 +37,6 @@ type AdminFinder interface {
 	FindOneByUsername(ctx context.Context, username string) (*model.AdminUser, error)
 }
 
-// AdminUpdater finds and updates administrator records.
-type AdminUpdater interface {
-	FindOne(ctx context.Context, id int64) (*model.AdminUser, error)
-	Update(ctx context.Context, data *model.AdminUser) error
-}
-
 // AuthenticateAdmin validates administrator credentials and status.
 func AuthenticateAdmin(ctx context.Context, finder AdminFinder, username, password string) (*model.AdminUser, error) {
 	if username == "" || password == "" {
@@ -47,8 +44,11 @@ func AuthenticateAdmin(ctx context.Context, finder AdminFinder, username, passwo
 	}
 
 	admin, err := finder.FindOneByUsername(ctx, username)
-	if err != nil {
+	if errors.Is(err, model.ErrNotFound) {
 		return nil, ErrUnauthenticated
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find owner for login: %w", err)
 	}
 	if admin.Status != AdminStatusActive {
 		return nil, ErrUnauthenticated
@@ -68,28 +68,54 @@ func GetActiveAdminProfile(admin *model.AdminUser) (*model.AdminUser, error) {
 	return admin, nil
 }
 
-// ChangePassword verifies the old password and updates to the new hash.
-func ChangePassword(ctx context.Context, updater AdminUpdater, adminID int64, oldPassword, newPassword string) error {
-	if oldPassword == "" || newPassword == "" {
+// ChangePassword preserves the legacy authenticated RPC until the HTTP switch.
+func ChangePassword(ctx context.Context, store *model.SessionStore, adminID int64,
+	oldPassword, newPassword string,
+) error {
+	return changePassword(ctx, store, adminID, nil, oldPassword, newPassword)
+}
+
+// ChangeSessionPassword never falls back to legacy authorization on a missing ID.
+func ChangeSessionPassword(ctx context.Context, store *model.SessionStore, adminID int64, sessionID []byte,
+	oldPassword, newPassword string,
+) error {
+	if len(sessionID) != model.SessionIDSize {
+		return ErrUnauthenticated
+	}
+	return changePassword(ctx, store, adminID, sessionID, oldPassword, newPassword)
+}
+
+// Perform bcrypt outside the transaction. The store rechecks
+// the verified hash under the owner lock before changing it and revoking sessions.
+func changePassword(ctx context.Context, store *model.SessionStore, adminID int64, sessionID []byte,
+	oldPassword, newPassword string,
+) error {
+	if adminID <= 0 || oldPassword == "" || newPassword == "" || len(newPassword) > 72 {
 		return ErrInvalidArgument
 	}
-
-	admin, err := updater.FindOne(ctx, adminID)
+	admin, err := store.FindOne(ctx, adminID)
+	if errors.Is(err, model.ErrNotFound) {
+		return ErrUnauthenticated
+	}
 	if err != nil {
-		return ErrNotFound
+		return fmt.Errorf("read owner for password change: %w", err)
 	}
 	if admin.Status != AdminStatusActive {
 		return ErrUnauthenticated
 	}
+	// Never reveal a password decision for an invalid session. Recheck under
+	// the write lock after bcrypt, since logout can race the comparison.
+	if sessionID != nil {
+		if _, err := store.Validate(ctx, adminID, sessionID, false); err != nil {
+			return err
+		}
+	}
 	if !VerifyPassword(admin.PasswordHash, oldPassword) {
-		return ErrUnauthenticated
+		return ErrWrongPassword
 	}
-
-	newHash, err := HashPassword(newPassword)
+	hash, err := HashPassword(newPassword)
 	if err != nil {
-		return err
+		return fmt.Errorf("hash new password: %w", err)
 	}
-
-	admin.PasswordHash = newHash
-	return updater.Update(ctx, admin)
+	return store.ReplacePassword(ctx, admin, sessionID, hash)
 }

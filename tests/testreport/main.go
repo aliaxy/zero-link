@@ -14,10 +14,11 @@ import (
 )
 
 const (
-	module     = "github.com/aliaxy/zero-link/"
-	storeSuite = module + "tests/internal/testenv"
-	httpSuite  = module + "tests/integration"
-	lifecycle  = "TestLinkLifecycle"
+	module       = "github.com/aliaxy/zero-link/"
+	sessionSuite = module + "services/link-rpc/internal/server/adminservice"
+	storeSuite   = module + "tests/internal/testenv"
+	httpSuite    = module + "tests/integration"
+	lifecycle    = "TestLinkLifecycle"
 )
 
 type event struct {
@@ -159,7 +160,8 @@ func verify(input io.Reader, progress *progress, suite string, expected []string
 	}
 	switch suite {
 	case "unit", "race":
-		if r.packages[httpSuite] != nil || r.packages[storeSuite] != nil {
+		if r.packages[httpSuite] != nil || r.packages[storeSuite] != nil ||
+			r.has(sessionSuite, "TestSessionTransactions") {
 			return nil, errors.New("integration package in unit run")
 		}
 		if !r.has(module+"services/link-api/internal/middleware", "TestAnalyticsMiddleware_403NoRecordVisit") {
@@ -178,6 +180,9 @@ func verify(input io.Reader, progress *progress, suite string, expected []string
 		}
 		if suite == "integration" && !r.has(storeSuite, "TestStoresStartWithRepositorySchema") {
 			return nil, errors.New("missing store suite")
+		}
+		if suite == "integration" && !r.has(sessionSuite, "TestSessionTransactions") {
+			return nil, errors.New("missing session transaction suite")
 		}
 	default:
 		return nil, errors.New("unknown suite")

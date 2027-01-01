@@ -99,7 +99,8 @@ endif
 
 test-integration: test
 	@$(GO_ENV) TEST_TIMEOUT=$(INTEGRATION_TIMEOUT) sh tests/verify.sh integration \
-		-tags=integration ./tests/internal/testenv/... ./tests/integration/...
+		-tags=integration ./tests/internal/testenv/... ./tests/integration/... \
+		./services/link-rpc/internal/server/adminservice
 
 test-e2e:
 	@$(GO_ENV) sh tests/verify.sh e2e -tags=integration ./tests/integration/...
