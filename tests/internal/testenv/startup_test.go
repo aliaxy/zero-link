@@ -60,6 +60,13 @@ var startupRejections = []rejectionCase{
 	{"negative-login", "link-api", "RateLimit.LoginPerIPPerMinute", func(f *fixtures) {
 		f.api.RateLimit.LoginPerIPPerMinute = -1
 	}},
+	{"cookie-path", "link-api", "Auth.CookiePath", func(f *fixtures) { f.api.Auth.CookiePath = "/" }},
+	{"null-origin", "link-api", "Auth.PublicOrigin", func(f *fixtures) { f.api.Auth.PublicOrigin = "null" }},
+	{"insecure-origin", "link-api", "Auth.PublicOrigin", func(f *fixtures) {
+		f.api.Auth.PublicOrigin = "http://example.org"
+	}},
+	{"idle", "link-rpc", "Session.IdleSeconds", func(f *fixtures) { f.rpc.Session.IdleSeconds = 0 }},
+	{"absolute", "link-rpc", "Session.AbsoluteSeconds", func(f *fixtures) { f.rpc.Session.AbsoluteSeconds = 1 }},
 	{"empty-salt", "link-rpc", "Analytics.IPSalt", func(f *fixtures) { f.rpc.Analytics.IPSalt = "" }},
 }
 
@@ -84,6 +91,7 @@ func checkStartup(s *serviceStack) error {
 	if err != nil {
 		return err
 	}
+	valid.api.Auth.PublicOrigin = "http://" + address(p.api)
 	valid.api.Port, valid.api.Prometheus.Port = p.api, p.apiMetrics
 	valid.rpc.ListenOn, valid.rpc.Prometheus.Port = address(p.rpc), p.rpcMetrics
 	var failures []error

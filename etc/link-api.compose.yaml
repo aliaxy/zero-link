@@ -6,11 +6,10 @@ MaxBytes: 1048576
 
 Auth:
   Secret: ${LINK_API_AUTH_SECRET}
-  TokenTTLSeconds: 86400
-
-Cors:
-  AllowOrigins:
-    - "${LINK_API_CORS_ORIGIN}"
+  TokenTTLSeconds: 900
+  PublicOrigin: "${LINK_API_PUBLIC_ORIGIN}"
+  CookiePath: "${LINK_API_COOKIE_PATH}"
+  AllowInsecureLoopback: ${LINK_API_ALLOW_INSECURE_LOOPBACK}
 
 Redis:
   Host: redis:6379

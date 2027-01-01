@@ -19,8 +19,15 @@ type ErrorEnvelope struct {
 }
 
 // ErrorHandler maps service errors to management API response envelopes.
-func ErrorHandler(ctx context.Context, err error) (int, any) {
-	_ = ctx
+func ErrorHandler(_ context.Context, err error) (int, any) {
+	// The outer HTTP timeout may win after a mutation commits, before its
+	// handler can report a more specific result. Never signal a safe retry.
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return OutcomeUnknown.status, OutcomeUnknown.body
+	}
+	if failure, ok := errors.AsType[*Failure](err); ok {
+		return failure.status, failure.body
+	}
 
 	if st, ok := status.FromError(err); ok {
 		return grpcError(st)

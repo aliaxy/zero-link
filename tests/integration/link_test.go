@@ -27,8 +27,8 @@ func TestLogin_WrongPassword(t *testing.T) {
 		Message string `json:"message"`
 	}
 	decodeJSON(t, resp, &body)
-	if body.Code != "UNAUTHENTICATED" {
-		t.Fatalf("code = %q, want %q", body.Code, "UNAUTHENTICATED")
+	if body.Code != "INVALID_CREDENTIALS" {
+		t.Fatalf("code = %q, want %q", body.Code, "INVALID_CREDENTIALS")
 	}
 }
 

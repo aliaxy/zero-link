@@ -34,46 +34,39 @@ func NewLoginLogic(ctx context.Context, svcCtx *svc.ServiceContext) *LoginLogic 
 	}
 }
 
-// Login authenticates an administrator and returns a management token.
-func (l *LoginLogic) Login(req *types.LoginRequest) (resp *types.LoginResponse, err error) {
-	l.Infow("login attempt", logx.Field("username", req.Username))
+// SessionGrant carries the JSON envelope and private cookie material separately.
+type SessionGrant struct {
+	Response      *types.LoginResponse
+	CookieValue   string    `json:"-"`
+	CookieExpires time.Time `json:"-"`
+}
 
-	rpcResp, err := l.svcCtx.AdminRPC.AuthenticateAdmin(l.ctx, &adminservice.AuthenticateAdminRequest{
-		Username: req.Username,
-		Password: req.Password,
-	})
+// Login keeps the raw cookie separate from the JSON response.
+func (l *LoginLogic) Login(req *types.LoginRequest) (*SessionGrant, error) {
+	session, raw, err := auth.CreateSession(l.ctx, l.svcCtx.AdminRPC, req.Username, req.Password)
 	if err != nil {
-		l.Infow("login failed",
-			logx.Field("username", req.Username),
-			logx.Field("reason", err.Error()),
-		)
-		return nil, apierror.FromRPCError(err)
+		return nil, apierror.MutationFailure(err, apierror.InvalidCredentials)
 	}
+	l.Infow("login success", logx.Field("admin_id", session.Admin.Id))
+	return sessionResponse(l.svcCtx.TokenManager, session, raw)
+}
 
-	accessToken, accessExpiresAt, err := l.svcCtx.TokenManager.Create(convert.AdminSubjectFromRPC(rpcResp.Admin))
+func sessionResponse(
+	manager *auth.TokenManager, session *adminservice.AdminSession, raw string,
+) (*SessionGrant, error) {
+	subject := convert.AdminSubjectFromRPC(session.Admin)
+	subject.SessionID = session.SessionId
+	idle := time.UnixMicro(session.IdleExpiresUnixMicros).UTC()
+	absolute := time.UnixMicro(session.AbsoluteExpiresUnixMicros).UTC()
+	deadline := time.UnixMicro(min(session.IdleExpiresUnixMicros, session.AbsoluteExpiresUnixMicros))
+	token, expires, err := manager.Create(subject, deadline)
 	if err != nil {
-		return nil, err
+		return nil, apierror.OutcomeUnknown
 	}
-
-	refreshToken, err := l.svcCtx.RefreshTokenStore.Issue(l.ctx, rpcResp.Admin.Id)
-	if err != nil {
-		return nil, err
-	}
-
-	l.Infow("login success",
-		logx.Field("admin_id", rpcResp.Admin.Id),
-		logx.Field("username", rpcResp.Admin.Username),
-	)
-
-	return &types.LoginResponse{
-		Code:    "OK",
-		Message: "ok",
-		Data: types.LoginData{
-			AccessToken:           accessToken,
-			AccessTokenExpiresAt:  accessExpiresAt.Format(time.RFC3339),
-			RefreshToken:          refreshToken,
-			RefreshTokenExpiresAt: auth.ExpiresAt().Format(time.RFC3339),
-			Admin:                 convert.AdminInfoFromRPC(rpcResp.Admin),
-		},
-	}, nil
+	resp := &types.LoginResponse{Code: "OK", Message: "ok", Data: types.LoginData{
+		AccessToken: token, AccessTokenExpiresAt: expires.Format(time.RFC3339Nano),
+		IdleExpiresAt: idle.Format(time.RFC3339Nano), AbsoluteExpiresAt: absolute.Format(time.RFC3339Nano),
+		Admin: convert.AdminInfoFromRPC(session.Admin),
+	}}
+	return &SessionGrant{Response: resp, CookieValue: raw, CookieExpires: absolute}, nil
 }

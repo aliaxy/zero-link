@@ -54,6 +54,7 @@ type rpcConfig struct {
 		Redis struct{ Endpoint string }
 	}
 	CacheRedis []redisConfig
+	Session    struct{ IdleSeconds, AbsoluteSeconds int }
 	Analytics  struct{ IPSalt string }
 	Retention  struct {
 		VisitEventRetentionDays, ShortLinkRetentionDays, DailyStatRetentionDays, CleanupBatchSize int
@@ -71,10 +72,12 @@ type apiConfig struct {
 		Middlewares struct{ Duration bool }
 	}
 	Auth struct {
-		Secret          string
-		TokenTTLSeconds int
+		Secret                   string
+		TokenTTLSeconds          int
+		PublicOrigin, CookiePath string
+		AllowInsecureLoopback    bool
 	}
-	Cors      struct{ AllowOrigins []string }
+
 	Redis     redisConfig
 	RateLimit struct {
 		RedirectPerIPPerSecond, LoginPerIPPerMinute int
@@ -108,8 +111,11 @@ func newFixtures(s *Stores, p ports) fixtures {
 
 	f.api.Name, f.api.Host, f.api.Port = "link-api-test", localHost, p.api
 	f.api.LinkRPC.Target = f.rpc.ListenOn
-	f.api.Auth.Secret, f.api.Auth.TokenTTLSeconds = rand.Text()+rand.Text(), 3600
-	f.api.Cors.AllowOrigins = []string{"http://localhost:5173"}
+	f.api.Auth.Secret, f.api.Auth.TokenTTLSeconds = rand.Text()+rand.Text(), 900
+	f.api.Auth.PublicOrigin = "http://" + address(p.api)
+	f.api.Auth.CookiePath = "/admin"
+	f.api.Auth.AllowInsecureLoopback = true
+	f.rpc.Session.IdleSeconds, f.rpc.Session.AbsoluteSeconds = 1800, 28800
 	f.api.Redis = redis
 	f.api.RateLimit.RedirectPerIPPerSecond, f.api.RateLimit.LoginPerIPPerMinute = 10_000, 10_000
 	f.api.RateLimit.TrustedProxies = []string{}
@@ -153,7 +159,9 @@ func (f fixtures) validate(s *Stores, p ports) error {
 		return errors.New("request content logging enabled")
 	}
 	if utf8.RuneCountInString(f.api.Auth.Secret) < 32 || f.api.Auth.TokenTTLSeconds <= 0 ||
-		f.rpc.Analytics.IPSalt == "" {
+		f.api.Auth.PublicOrigin != "http://"+address(p.api) || f.api.Auth.CookiePath != "/admin" ||
+		!f.api.Auth.AllowInsecureLoopback || f.rpc.Session.IdleSeconds <= 0 ||
+		f.rpc.Session.AbsoluteSeconds < f.rpc.Session.IdleSeconds || f.rpc.Analytics.IPSalt == "" {
 		return errors.New("invalid authentication or analytics fixture")
 	}
 	limits := f.api.RateLimit

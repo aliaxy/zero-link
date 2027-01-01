@@ -23,6 +23,9 @@ func MustValidate(cfg any) {
 func check(cfg any) error {
 	err := validate.Struct(cfg)
 	if err == nil {
+		if c, ok := cfg.(interface{ ValidateSettings() error }); ok {
+			return c.ValidateSettings()
+		}
 		return nil
 	}
 	violations, ok := errors.AsType[validator.ValidationErrors](err)

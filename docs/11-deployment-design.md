@@ -23,7 +23,20 @@ database credentials, set a unique `LINK_API_AUTH_SECRET` of at least 32 charact
 and supply a nonempty private `LINK_RPC_IP_SALT`. Keep secrets out of Git.
 A [failed configuration check](08-security-design.md#startup-config-validation) stops the
 affected service before it listens. Correct the named field before restarting.
-Set `LINK_API_CORS_ORIGIN` to the actual browser origin for direct cross-origin calls.
+Replace the old CORS setting with the three session variables in the example.
+The supplied HTTP profile is for loopback tests only. Bind published ports to
+loopback or restrict ingress before using it.
+
+For production use `LINK_API_PUBLIC_ORIGIN=https://admin.example.org` with the
+actual SPA host, `LINK_API_COOKIE_PATH=/api/admin` and
+`LINK_API_ALLOW_INSECURE_LOOPBACK=false`. Terminate HTTPS on the same host,
+strip `/api` and preserve Origin, the dedicated headers, Cookie and Set-Cookie.
+Disable caching and automatic retries on session operations. Exclude credentials
+and request bodies from proxy logs and traces.
+
+Keep incompatible SPA and API revisions out of deployment. Apply migration
+`000004` and follow the [coordinated cutover](22-m1-admin-sessions.md#cutover-and-rollback)
+to rotate keys and invalidate old credentials. Never restore old signing keys.
 
 Make imports development values from `.env.local` when `CI` is empty. The following
 commands skip that import. Check exported shell variables too, since they can
@@ -41,7 +54,7 @@ Wait for `migrate` to exit successfully and for RPC to become healthy. Retry
 Inspect startup failures with `docker compose --env-file .env.compose.local -f deploy/docker-compose.yml logs -f`.
 Keep logs private. Rotate the migration's seed administrator password before
 granting access. See the [HTTP guide](../tests/httpyac/README.md) and
-[session limitations](08-security-design.md).
+[session security](08-security-design.md).
 
 ### Startup and networking
 

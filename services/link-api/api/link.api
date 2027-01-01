@@ -4,7 +4,7 @@ info (
 	title:   "zero-link API"
 	desc:    "Health, readiness, management, redirect, analytics, rate limiting, and observability"
 	author:  "zero-link"
-	version: "stage7"
+	version: "m1"
 )
 
 type HealthResponse {
@@ -35,28 +35,16 @@ type LoginRequest {
 }
 
 type LoginData {
-	AccessToken           string    `json:"access_token"`
-	AccessTokenExpiresAt  string    `json:"access_token_expires_at"`
-	RefreshToken          string    `json:"refresh_token"`
-	RefreshTokenExpiresAt string    `json:"refresh_token_expires_at"`
-	Admin                 AdminInfo `json:"admin"`
+	AccessToken          string    `json:"access_token"`
+	AccessTokenExpiresAt string    `json:"access_token_expires_at"`
+	IdleExpiresAt        string    `json:"idle_expires_at"`
+	AbsoluteExpiresAt    string    `json:"absolute_expires_at"`
+	Admin                AdminInfo `json:"admin"`
 }
 
-type RefreshTokenRequest {
-	RefreshToken string `json:"refresh_token"`
-}
-
-type RefreshTokenData {
-	AccessToken           string `json:"access_token"`
-	AccessTokenExpiresAt  string `json:"access_token_expires_at"`
-	RefreshToken          string `json:"refresh_token"`
-	RefreshTokenExpiresAt string `json:"refresh_token_expires_at"`
-}
-
-type RefreshTokenResponse {
-	Code    string           `json:"code"`
-	Message string           `json:"message"`
-	Data    RefreshTokenData `json:"data"`
+type LogoutResponse {
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 type ChangePasswordRequest {
@@ -206,7 +194,7 @@ service link-api {
 }
 
 @server (
-	middleware: LoginRateLimitMiddleware
+	middleware: SessionOriginMiddleware,LoginRateLimitMiddleware
 	group:      admin
 )
 service link-api {
@@ -214,7 +202,16 @@ service link-api {
 	post /admin/login (LoginRequest) returns (LoginResponse)
 
 	@handler RefreshTokenHandler
-	post /admin/refresh (RefreshTokenRequest) returns (RefreshTokenResponse)
+	post /admin/refresh returns (LoginResponse)
+}
+
+@server (
+	middleware: SessionOriginMiddleware
+	group:      admin
+)
+service link-api {
+	@handler LogoutHandler
+	post /admin/logout returns (LogoutResponse)
 }
 
 @server (

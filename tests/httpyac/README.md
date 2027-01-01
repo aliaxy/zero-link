@@ -6,18 +6,31 @@ For an automatic run with private stores, use `make test-e2e` instead.
 
 From the repository root in `devenv shell`, create the ignored private file once.
 Keep passwords, response bodies and tokens private. The example credentials are
-for the development seed only. Set `baseUrl` to the API root without the Vite prefix.
+for the development seed only. Choose a matching profile.
+
+| Profile                | `origin`                | `baseUrl`                   | API cookie path |
+| ---------------------- | ----------------------- | --------------------------- | --------------- |
+| Host YAML and Vite     | `http://localhost:5173` | `http://localhost:5173/api` | `/api/admin`    |
+| Direct host override   | `http://127.0.0.1:8080` | `http://127.0.0.1:8080`     | `/admin`        |
+| Direct Compose example | `http://localhost:8080` | `http://localhost:8080`     | `/admin`        |
+
+Set `redirectBaseUrl` to the direct API root for short codes. The session requests
+include `Origin` and `X-Zero-Link-CSRF: 1`. Keep cookies in the client's jar.
 
 ```bash
 cp tests/httpyac/http-client.example.env.json tests/httpyac/http-client.private.env.json
 httpyac send tests/httpyac/health.http -e local --all
-httpyac send tests/httpyac/admin.http -e local -n login
+httpyac send tests/httpyac/admin.http -e local -n logout --output short --output-failed none
 ```
 
-Expect HTTP 200 for both probes and login. Copy `data.access_token` into `accessToken`
-and `data.refresh_token` into `refreshToken`. Only the access JWT goes in the bearer
-header. Select requests by name. Running all of `admin.http` also attempts a password
-change and deletion.
+The `logout` request references `refresh`, which references `login`. A fresh CLI
+invocation runs all three with one cookie jar. Expect three 200 responses.
+Run named requests only. Sending all of `admin.http` can change the password
+and delete a link.
+
+For management checks run `httpyac send tests/httpyac/admin.http -e local -n login --output body`
+in a private terminal and copy only `data.access_token` into `accessToken` in the
+ignored file. Clear it when done. The refresh secret never appears in JSON.
 
 ```bash
 httpyac send tests/httpyac/admin.http -e local -n profile
@@ -42,10 +55,10 @@ redirect adds visits. Querying stats alone does not.
 
 ## Optional requests
 
-- Run `httpyac send tests/httpyac/admin.http -e local -n refresh` to rotate the
-  refresh token. Replace **both** private values from the response before continuing.
+- Run `httpyac send tests/httpyac/admin.http -e local -n refresh --output short`
+  to check login and rotation together. Separate CLI invocations start fresh jars.
 - Use `listLinks` and `updateLink` to inspect and edit your test link. Run `deleteLink`
   only for that link after checking stats. The soft-deleted code should return 404.
 - Use `changePassword` only on a disposable account after setting `newAdminPassword`.
   Update `adminPassword` after success, clear the replacement value and log in again.
-  See [session limitations](../../docs/08-security-design.md).
+  See [session security](../../docs/08-security-design.md).

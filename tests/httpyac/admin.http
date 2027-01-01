@@ -1,6 +1,8 @@
 ### login - admin login
 # @name login
 POST {{baseUrl}}/admin/login
+Origin: {{origin}}
+X-Zero-Link-CSRF: 1
 Content-Type: application/json
 
 {
@@ -8,19 +10,25 @@ Content-Type: application/json
   "password": "{{adminPassword}}"
 }
 
-### refresh - rotate refresh token and get new access token
+### refresh - login and rotate using the same cookie jar
 # @name refresh
+# @ref login
 POST {{baseUrl}}/admin/refresh
-Content-Type: application/json
+Origin: {{origin}}
+X-Zero-Link-CSRF: 1
 
-{
-  "refresh_token": "{{refreshToken}}"
-}
+### logout - exercise the whole session in one process
+# @name logout
+# @ref refresh
+POST {{baseUrl}}/admin/logout
+Origin: {{origin}}
+X-Zero-Link-CSRF: 1
 
-### change-password - optional password change (attempts refresh revocation)
+### change-password - revoke all sessions on success
 # @name changePassword
 PATCH {{baseUrl}}/admin/password
 Authorization: Bearer {{accessToken}}
+X-Zero-Link-Activity: foreground
 Content-Type: application/json
 
 {
@@ -32,16 +40,19 @@ Content-Type: application/json
 # @name profile
 GET {{baseUrl}}/admin/profile
 Authorization: Bearer {{accessToken}}
+X-Zero-Link-Activity: foreground
 
 ### list-links - get all links
 # @name listLinks
 GET {{baseUrl}}/admin/links
 Authorization: Bearer {{accessToken}}
+X-Zero-Link-Activity: foreground
 
 ### create-link - create a new link
 # @name createLink
 POST {{baseUrl}}/admin/links
 Authorization: Bearer {{accessToken}}
+X-Zero-Link-Activity: foreground
 Content-Type: application/json
 
 {
@@ -52,11 +63,13 @@ Content-Type: application/json
 # @name getLink
 GET {{baseUrl}}/admin/links/{{linkId}}
 Authorization: Bearer {{accessToken}}
+X-Zero-Link-Activity: foreground
 
 ### update-link - update a link by id
 # @name updateLink
 PATCH {{baseUrl}}/admin/links/{{linkId}}
 Authorization: Bearer {{accessToken}}
+X-Zero-Link-Activity: foreground
 Content-Type: application/json
 
 {
@@ -68,3 +81,4 @@ Content-Type: application/json
 # @name deleteLink
 DELETE {{baseUrl}}/admin/links/{{linkId}}
 Authorization: Bearer {{accessToken}}
+X-Zero-Link-Activity: foreground

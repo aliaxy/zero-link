@@ -25,7 +25,10 @@ func TestCheckAuthBoundaries(t *testing.T) {
 		{"multiple", "private-marker", -42, "invalid config: Auth.Secret, Auth.TokenTTLSeconds"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg.Auth = config.AuthConfig{Secret: tc.secret, TokenTTLSeconds: tc.ttl}
+			cfg.Auth = config.AuthConfig{
+				PublicOrigin: "https://example.org", CookiePath: "/api/admin",
+				Secret: tc.secret, TokenTTLSeconds: tc.ttl,
+			}
 			err := check(cfg)
 			if tc.want == "" {
 				if err != nil {
@@ -51,7 +54,10 @@ func TestCheckRateLimits(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var cfg config.Config
-			cfg.Auth = config.AuthConfig{Secret: strings.Repeat("a", 32), TokenTTLSeconds: 1}
+			cfg.Auth = config.AuthConfig{
+				PublicOrigin: "https://example.org", CookiePath: "/api/admin",
+				Secret: strings.Repeat("a", 32), TokenTTLSeconds: 1,
+			}
 			cfg.RateLimit.RedirectPerIPPerSecond = tc.redirect
 			cfg.RateLimit.LoginPerIPPerMinute = tc.login
 			if err := check(cfg); err == nil || err.Error() != "invalid config: "+tc.field {

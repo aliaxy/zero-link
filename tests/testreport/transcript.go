@@ -12,11 +12,16 @@ import (
 // Accept only canonical lines. Free-form test output must never reach the summary.
 func validateTranscript(lines []string) error {
 	start := []string{
-		"login status=200", "create status=200", "details status=200 destination_match=true",
+		"login status=200 cookie=true", "refresh status=200 rotated=true",
+		"create status=200", "details status=200 destination_match=true",
 		"redirect_1 status=302 destination_match=true", "redirect_2 status=302 destination_match=true",
 	}
 	stop := []string{"disable status=200", "blocked status=403"}
-	last := len(lines) - 1
+	finish := []string{"logout status=200 deleted=true", "revoked status=401"}
+	if len(lines) < len(finish) || !slices.Equal(lines[len(lines)-len(finish):], finish) {
+		return errors.New("missing session revocation")
+	}
+	last := len(lines) - len(finish) - 1
 	end := last - len(stop)
 	if end <= len(start) || !slices.Equal(lines[:len(start)], start) || !slices.Equal(lines[end:last], stop) {
 		return errors.New("incomplete or invalid lifecycle transcript")

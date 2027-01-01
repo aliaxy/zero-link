@@ -27,10 +27,12 @@ func httpEvents() []event {
 		{Action: "run", Package: httpSuite, Test: lifecycle},
 	}
 	for _, step := range []string{
-		"login status=200", "create status=200", "details status=200 destination_match=true",
+		"login status=200 cookie=true", "refresh status=200 rotated=true",
+		"create status=200", "details status=200 destination_match=true",
 		"redirect_1 status=302 destination_match=true", "redirect_2 status=302 destination_match=true",
 		"stats status=200 day=2026-03-31 pv=1 uv=1", "stats status=200 day=2026-04-01 pv=1 uv=1",
 		"disable status=200", "blocked status=403", "observe status=200 unchanged_ms=8001 samples=28 max_gap_ms=301",
+		"logout status=200 deleted=true", "revoked status=401",
 	} {
 		events = append(events, event{
 			Action: "output", Package: httpSuite, Test: lifecycle,
@@ -89,6 +91,8 @@ func TestRejectInvalidReport(t *testing.T) {
 		"missing samples":    first + strings.Replace(scenario, "samples=28", "samples=2", 1) + auth + end,
 		"long gap":           first + strings.Replace(scenario, "max_gap_ms=301", "max_gap_ms=920", 1) + auth + end,
 		"short-window":       first + strings.Replace(scenario, "8001", "7999", 1) + auth + end,
+		"no-rotation":        first + strings.Replace(scenario, "rotated=true", "rotated=false", 1) + auth + end,
+		"no-revocation":      first + strings.Replace(scenario, "revoked status=401", "revoked status=200", 1) + auth + end,
 		"unexpected-output":  first + strings.Replace(scenario, "login", "login secret-marker", 1) + auth + end,
 		"empty":              "",
 		"truncated-json":     first + "{",

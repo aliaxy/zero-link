@@ -30,22 +30,8 @@ func closeResource(t *testing.T, resource io.Closer) {
 // It fails the test immediately if the response is not 200 or token is empty.
 func doLogin(t *testing.T, username, password string) string {
 	t.Helper()
-	resp := doRequest(t, http.MethodPost, "/admin/login", map[string]string{
-		"username": username,
-		"password": password,
-	}, "")
-	assertStatus(t, resp, http.StatusOK)
-	var envelope struct {
-		Data struct {
-			AccessToken  string `json:"access_token"`
-			RefreshToken string `json:"refresh_token"`
-		} `json:"data"`
-	}
-	decodeJSON(t, resp, &envelope)
-	if envelope.Data.AccessToken == "" || envelope.Data.RefreshToken == "" {
-		t.Fatal("doLogin: missing access or refresh token")
-	}
-	return envelope.Data.AccessToken
+	_, token := loginSession(t, username, password)
+	return token
 }
 
 // doRequest returns a response whose body must be closed by the caller.
@@ -55,6 +41,13 @@ func doRequest(t *testing.T, method, path string, body any, token string) *http.
 }
 
 func requestWithContext(ctx context.Context, t *testing.T, method, path string, body any, token string) *http.Response {
+	t.Helper()
+	return sendRequest(ctx, t, httpClient, method, path, body, token, nil)
+}
+
+func sendRequest(ctx context.Context, t *testing.T, client *http.Client, method, path string,
+	body any, token string, modify func(*http.Request),
+) *http.Response {
 	t.Helper()
 	var reqBody io.Reader
 	if body != nil {
@@ -70,7 +63,14 @@ func requestWithContext(ctx context.Context, t *testing.T, method, path string, 
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := httpClient.Do(req)
+	if method == http.MethodPost && (path == "/admin/login" || path == "/admin/refresh" || path == "/admin/logout") {
+		req.Header.Set("Origin", apiBase)
+		req.Header.Set("X-Zero-Link-CSRF", "1")
+	}
+	if modify != nil {
+		modify(req)
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("doRequest %s %s: %v", method, path, err)
 	}

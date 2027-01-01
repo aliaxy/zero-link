@@ -3,8 +3,7 @@
 ## Principles
 
 - MySQL is the source of truth.
-- Redis currently holds caches, rate limits and refresh sessions. M1-02 adds the tables
-  for the [session cutover](#m1-session-storage). Redis remains in use until the switch.
+- Redis holds caches and rate limits. The MySQL primary owns [sessions](#m1-session-storage).
 - Use explicit SQL or go-zero generated models; do not introduce an ORM.
 - Pass `context.Context` through all database operations.
 - Use parameterized queries for all user-controlled values.

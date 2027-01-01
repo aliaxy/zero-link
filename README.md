@@ -49,8 +49,9 @@ devenv up
 
 Check `http://127.0.0.1:8080/readyz` and use the [HTTP examples](tests/httpyac/README.md)
 for login, link management, redirects and statistics. The SPA starts on port 5173
-when available. Its auth store still reads `data.token` from a dual-token login
-response. Browser session repair is tracked in M1. Stop the host processes and
+when available. Its auth store still expects `data.token`. Use the HTTP examples
+until M1-05. Update existing local YAML with the [new session settings](docs/10-local-development.md#session-settings).
+Stop the host processes and
 run `make infra-down` when finished.
 
 ## Other workflows

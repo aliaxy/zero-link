@@ -12,13 +12,11 @@ import (
 
 // AuthConfig contains management JWT settings.
 type AuthConfig struct {
-	Secret          string `json:"Secret" validate:"required,min=32"`
-	TokenTTLSeconds int64  `json:"TokenTTLSeconds" validate:"required,gt=0"`
-}
-
-// CorsConfig holds allowed origins for cross-origin requests.
-type CorsConfig struct {
-	AllowOrigins []string
+	Secret                string `json:"Secret" validate:"required,min=32"`
+	TokenTTLSeconds       int64  `json:"TokenTTLSeconds" validate:"gt=0,lte=9223372036"`
+	PublicOrigin          string `json:"PublicOrigin" validate:"required"`
+	CookiePath            string `json:"CookiePath" validate:"oneof=/admin /api/admin"`
+	AllowInsecureLoopback bool   `json:"AllowInsecureLoopback"`
 }
 
 // RateLimitConfig holds per-route rate limit quotas.
@@ -31,8 +29,8 @@ type RateLimitConfig struct {
 // Config contains the HTTP server and upstream RPC client settings.
 type Config struct {
 	rest.RestConf
-	Auth      AuthConfig
-	Cors      CorsConfig
+	Auth AuthConfig
+
 	LinkRPC   zrpc.RpcClientConf
 	Redis     redis.RedisConf
 	RateLimit RateLimitConfig

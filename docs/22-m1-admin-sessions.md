@@ -1,6 +1,7 @@
 # M1 · Admin sessions
 
 **Status** — Design agreed against `adddd72`. M1-01 through M1-03 passed local acceptance.
+M1-04 has [working-tree results](#m1-04-local-results) pending a clean revision.
 [M0 acceptance](21-m0-verification.md#acceptance-review) established a reproducible backend.
 M1 must demonstrate a working browser session, including what happens when two requests
 try to refresh it and when the owner changes the password during a refresh.
@@ -18,7 +19,7 @@ management, a global sign-out button, third-party identity and agent credentials
 | [M0 startup observation](21-m0-verification.md#known-limitations)                                                                                                     | The API listened after logging a 27-character secret error. Exercise the real binaries.                                                             |
 | [Login](../services/link-api/internal/logic/admin/loginlogic.go) and [Pinia](../web/admin/src/stores/auth.js)                                                         | The API returns two tokens. The SPA reads `data.token`. A successful SPA build missed this mismatch.                                                |
 | [Axios](../web/admin/src/api/http.js) and [admin domain](../services/link-rpc/internal/domain/admin.go)                                                               | Every 401 clears browser state. A wrong current password can also produce 401.                                                                      |
-| [Rotation](../services/link-api/internal/auth/refreshtoken.go)                                                                                                        | Separate reads and deletes permit two consumers. Refresh currently resets a seven-day TTL.                                                          |
+| `auth/refreshtoken.go` at M0                                                                                                                                          | Separate reads and deletes permit two consumers. Refresh currently resets a seven-day TTL.                                                          |
 | [Password change](../services/link-api/internal/logic/admin/changepasswordlogic.go) and [auth middleware](../services/link-api/internal/middleware/authmiddleware.go) | MySQL can commit before Redis revocation fails. Local JWT verification can accept an old access token for up to 24 hours with the example settings. |
 
 The startup failure was observed. Record the remaining before-state cases as code findings
@@ -298,6 +299,29 @@ mutations. Prove public redirect requests perform no admin session lookup.
 
 **Rollback** — Before deployment, revert dependent contract changes together. Keep mixed API and
 SPA revisions out of deployment. After deployment, follow the cutover procedure.
+
+#### M1-04 local results
+
+**Working tree based on `e11667e`** — `make check` and `make test-race` passed
+(148 tests, 137 subtests). `make test-integration` passed (41 tests, 63 subtests).
+Its HTTP suite also passed separately through `make test-e2e` (19 tests, 10 subtests).
+The [lifecycle](../tests/integration/lifecycle_test.go) verified cookie rotation,
+two matching redirects, two visits, unchanged statistics after disable, cookie
+deletion and rejection of both access tokens. The [route test](../services/link-api/internal/handler/session_routes_test.go)
+resolved a public redirect with no admin client.
+
+[Session tests](../tests/integration/session_test.go) rejected untrusted origins
+and JSON refresh, advanced activity only on foreground requests and verified
+revocation after replay and password change. The [fault test](../tests/internal/testenv/session_http_test.go)
+used an isolated key and fixed past JWT timestamps. Hiding the session table
+returned 503 without consuming the cookie. After recovery, refresh succeeded.
+Stopping the private Redis process blocked login and refresh with 503 while
+logout and password change still revoked their sessions.
+
+Both Compose configurations validated. A loopback stub verified the httpyac
+login, refresh and logout cookie chain. No labeled containers remained and the
+volume inventory was unchanged. Repeat the gates on the committed revision
+before marking M1-04 complete. Browser acceptance remains in M1-08.
 
 ### M1-05 Coordinate browser sessions
 

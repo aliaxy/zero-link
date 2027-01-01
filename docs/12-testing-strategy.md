@@ -91,8 +91,14 @@ stores even if the test process exits without running its deferred cleanup. Comp
 Implemented scenarios:
 
 - `GET /healthz` and `GET /readyz` return `{status:"ok"}`.
-- `POST /admin/login` returns nonempty access and refresh tokens. Only the access token is sent as a bearer token.
-- `POST /admin/login` returns 401 with `UNAUTHENTICATED` code on wrong password.
+- Login returns `data.access_token` and an HttpOnly cookie. Wrong credentials yield 401 `INVALID_CREDENTIALS`.
+- [Session tests](../tests/integration/session_test.go) check origin and header rejection,
+  cookie rotation, concurrent reuse, logout and password revocation on a disposable owner.
+- [Dependency tests](../tests/internal/testenv/session_http_test.go) use an additional
+  isolated stack in `make test-integration`. Re-sign a session JWT with fixed past
+  timestamps and the isolated key. Take the session table offline, restore it
+  and recover with the original cookie. Stop the private Redis
+  process and verify both logout and password change still revoke sessions.
 - `GET /admin/profile` returns the authenticated admin's username.
 - All eight protected routes, including `PATCH /admin/password`, return 401 without a token.
 - Link full CRUD: create → list (link appears) → get (fields match) → update (new URL and title) → delete (deleted=true).
@@ -103,10 +109,11 @@ Implemented scenarios:
 - `GET /{code}` on an expired link returns 410. Expiry is set via DB `UPDATE` because `ValidateExpireAt` rejects past
   timestamps through the API.
 - After one or three redirects, poll the stats endpoint for up to ten seconds and require the exact PV total.
-- [TestLinkLifecycle](../tests/integration/lifecycle_test.go) follows one link from login to two
+- [TestLinkLifecycle](../tests/integration/lifecycle_test.go) follows one link from login and rotation to two
   redirects and a disable. Both destinations must match. After the 403, sample daily PV and UV
   28 times over eight seconds, including a final query. Each query must finish within 300 ms.
   Fail if consecutive completions are more than 600 ms apart. Extend the range across UTC midnight.
+  Require logout, cookie deletion and rejection of both JWTs after the observation.
   The [execution report](adr/0003-test-execution.md) describes what this observation establishes.
 - New link with no redirects returns an empty `items` array from stats.
 
@@ -115,7 +122,7 @@ Use table-driven tests with named subtests.
 ## Historical Stage 3 integration criteria
 
 These were the original backend acceptance scenarios. Some remain outside
-the automated HTTP suite, including inactive accounts, expired JWTs and
+the automated HTTP suite, including inactive accounts and
 explicit list filters. See [current coverage](#full-stack-integration-tests)
 for what runs today. The isolated runner now owns migration and seed setup.
 
@@ -189,8 +196,10 @@ and metrics ports. This exercises the compiled
 binaries even when the normal [fixture writer](../tests/internal/testenv/fixtures.go)
 would reject the inputs.
 
-The eight cases cover a 27-character API secret, an empty RPC salt and zero and negative
-values for each of the TTL, redirect quota and login quota. Each process must exit with
+The original eight cases cover a 27-character API secret, an empty RPC salt and zero and negative
+values for each of the TTL, redirect quota and login quota. Five more cover the cookie path,
+null or insecure origin, zero idle timeout and an absolute timeout shorter than idle.
+Each process must exit with
 status 1, emit one field-only `logx` error on stderr, leave stdout empty and accept
 no TCP probes on either port. A timeout, an unrelated startup error or a failed probe
 setup cannot satisfy the assertion.
@@ -203,7 +212,7 @@ target exercises a valid stack and omits the negative process cases.
 For a manual test on a disposable instance, use the [HTTP examples](../tests/httpyac/README.md).
 Check health and readiness, log in, create a link, compare its details with the
 302 destination and poll stats before updating or deleting it. Use only the access
-JWT as a bearer token. Replace both tokens after refresh.
+JWT as a bearer token. Use the rotated cookie and new access JWT after refresh.
 
 Browser login and renewal are separate M1 checks. Neither the isolated HTTP
 suite nor the frozen SPA build exercises the browser auth store. The
