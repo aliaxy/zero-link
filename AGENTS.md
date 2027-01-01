@@ -84,7 +84,11 @@ requested.
 
 Enter `devenv shell` from the repository root. Run `make test` for unit tests.
 Use the [CI command list](docs/adr/0004-github-actions.md#local-commands)
-for the six checks, including the race check with CGO enabled.
+for the seven checks, including the race check with CGO enabled.
+Run `make web-install-frozen` and `make web-test-session` for the browserless session suite.
+Keep the [shared HTTP fixture](tests/integration/testdata/session.json) synthetic. When
+renaming a mandatory scenario, update the [report validator](tests/ci/session-report.mjs)
+and verify the local `session` job. Never publish raw Vitest JSON.
 
 Compose checks scan shipped binaries with Buildx and validate both files.
 E2E needs local Docker and provisions its own stores and migrations.
@@ -120,6 +124,6 @@ chore(deploy): add local infra compose file
 ```
 
 After all tasks pass local verification, review the full milestone diff. With authorization, push the
-branch and open one PR to `main`. Verify all required checks, including Frontend Session Tests once
-M1-07 adds it. Use Rebase and merge after approval. Verify the new `main` push before deleting the
-local and remote branches. See the [Git workflow](docs/17-git-workflow.md#milestone-pull-requests).
+branch and open one PR to `main`. Verify all required checks, including Frontend Session Tests.
+Use Rebase and merge after approval. Verify the new `main` push before deleting the local and
+remote branches. See the [Git workflow](docs/17-git-workflow.md#milestone-pull-requests).

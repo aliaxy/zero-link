@@ -154,6 +154,7 @@ make compose-check     # scan shipped Go binaries and validate both Compose file
 make web-install-frozen # install the SPA dependencies exactly as locked
 make web-install
 make web-dev
+make web-test-session   # Node and jsdom session tests, no browser installation
 make web-build
 make web-preview
 ```

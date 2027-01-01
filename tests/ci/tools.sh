@@ -29,7 +29,7 @@ case "$1" in
         ;;
     race) version cc cc --version ;;
     e2e) version docker docker --version ;;
-    spa)
+    spa|session)
         version node node --version
         version pnpm pnpm --version
         ;;

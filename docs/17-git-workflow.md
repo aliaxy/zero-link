@@ -105,11 +105,10 @@ be corrected before review.
    branch and open one PR targeting `main`. Map tasks to commits and include the problem,
    approach, verification commands, results, limitations, risks and rollback.
 4. Check the [workflow](../.github/workflows/ci.yml) for the exact PR revision. Require
-   Quality, Race and coverage, Service build, SPA build, Compose and Isolated E2E.
-   [M1-07](22-m1-admin-sessions.md#m1-07-require-frontend-session-tests) adds Frontend
-   Session Tests as a seventh check. Verify each job's final phase, exit and cleanup.
-   For Go test jobs check counts and `verified=true`. Inspect the race coverage artifact,
-   the sanitized E2E lifecycle transcript and the frontend execution summary once available.
+   Quality, Race and coverage, Service build, SPA build, Compose, Isolated E2E and
+   Frontend Session Tests. Verify each job's final phase, exit and cleanup.
+   For Go and frontend test jobs check counts and `verified=true`. Inspect the race coverage
+   artifact, the sanitized E2E lifecycle transcript and the [session replay counts](12-testing-strategy.md#frontend-session-tests).
    Keep named local test results and raw events private under the [CI evidence policy](adr/0004-github-actions.md#evidence).
    Fix failures on the same branch and recheck the updated PR revision.
 5. After approval and passing checks, use **Rebase and merge** to retain the reviewed commit

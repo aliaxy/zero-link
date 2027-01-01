@@ -23,6 +23,7 @@ jobs:
           - {check: spa, name: SPA build}
           - {check: compose, name: Compose}
           - {check: e2e, name: Isolated E2E}
+          - {check: session, name: Frontend Session Tests}
     env:
       CHECK: ${{ matrix.check }}
     steps:

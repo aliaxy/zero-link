@@ -24,7 +24,7 @@ cat > "$tmp/bin/make" <<'PROBE'
 set -eu
 echo secret-marker >&2
 case "$PROBE" in
-    lint|buf) exec "$REAL_MAKE" "$@" ;;
+    lint|buf|session-*) exec "$REAL_MAKE" "$@" ;;
     cleanup|drift) exit 0 ;;
     failure|both) exit 23 ;;
     race|invalid-profile) suite=race ;;
@@ -65,7 +65,7 @@ PROBE
 cat > "$tmp/bin/rm" <<'PROBE'
 #!/bin/sh
 case "${PROBE:-}" in
-    cleanup|both) exit 17 ;;
+    cleanup|both|session-cleanup|session-both) exit 17 ;;
     *) exec /bin/rm "$@" ;;
 esac
 PROBE
@@ -80,7 +80,35 @@ cat > "$tmp/bin/devenv" <<'PROBE'
 if [ "$1" = shell ]; then exit 24; fi
 echo 1.2.3
 PROBE
-for tool in pnpm node docker; do printf '#!/bin/sh\nexit 27\n' > "$tmp/bin/$tool"; done
+cat > "$tmp/bin/pnpm" <<'PROBE'
+#!/bin/sh
+set -eu
+case "$PROBE" in session-*) ;; *) exit 27 ;; esac
+case "$*" in
+    --version) echo 12.9.0 ;;
+    '--dir web/admin store path') echo /tmp/store ;;
+    '--dir web/admin install --frozen-lockfile')
+        if [ "$PROBE" = session-install ]; then exit 13; fi
+        touch "$ZERO_LINK_TEST_RESULTS/installed" ;;
+    "--dir web/admin run test:session --reporter=json --outputFile=$ZERO_LINK_TEST_RESULTS/session.json")
+        test -f "$ZERO_LINK_TEST_RESULTS/installed"
+        echo secret-marker > "$ZERO_LINK_TEST_RESULTS/session.json"
+        case "$PROBE" in session-test|session-both) exit 23 ;; esac ;;
+    *) exit 26 ;;
+esac
+PROBE
+cat > "$tmp/bin/node" <<'PROBE'
+#!/bin/sh
+case "$PROBE" in session-*) ;; *) exit 27 ;; esac
+if [ "$1" = --version ]; then echo 22.0.0; exit 0; fi
+test "$1" = tests/ci/session-report.mjs && test -s "$2" || exit 28
+case "$PROBE" in
+    session-report|session-both) echo secret-marker; exit 19 ;;
+    session-silent) exit 0 ;;
+esac
+echo verified=true >> "$3"
+PROBE
+printf '#!/bin/sh\nexit 27\n' > "$tmp/bin/docker"
 chmod +x "$tmp/bin/"*
 
 check_failure() {
@@ -118,6 +146,27 @@ check_failure lint quality go-lint
 grep -qx 'command_exit=14' "$tmp/nested/lint/summary.txt"
 check_failure buf quality buf-lint
 grep -qx 'command_exit=15' "$tmp/nested/buf/summary.txt"
+
+check_failure session-install session web-install-frozen
+grep -qx 'install_exit=13' "$tmp/nested/session-install/summary.txt"
+check_failure session-test session web-test-session
+grep -qx 'test_exit=23' "$tmp/nested/session-test/summary.txt"
+check_failure session-report session verify-report
+grep -qx 'report_exit=19' "$tmp/nested/session-report/summary.txt"
+check_failure session-silent session verify-report
+grep -qx 'report_exit=1' "$tmp/nested/session-silent/summary.txt"
+check_failure session-cleanup session cleanup
+grep -qx 'cleanup_exit=17' "$tmp/nested/session-cleanup/summary.txt"
+check_failure session-both session web-test-session
+for line in 'phase=web-test-session exit=23' 'report_exit=19' 'cleanup_exit=17'; do
+    grep -qx "$line" "$tmp/nested/session-both/summary.txt"
+done
+PROBE=session-ok bash tests/ci/run.sh session "$tmp/nested/session-ok"
+grep -qx 'phase=complete exit=0' "$tmp/nested/session-ok/summary.txt"
+test ! -e "$tmp/nested/session-ok/session.json"
+PROBE=session-ok bash tests/ci/tools.sh session
+grep -qx 'deps=pnpm' "$GITHUB_OUTPUT"
+grep -qx 'path=/tmp/store' "$GITHUB_OUTPUT"
 
 bash tests/ci/tools.sh services
 grep -qx 'path=/tmp/modules' "$GITHUB_OUTPUT"
