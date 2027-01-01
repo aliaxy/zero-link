@@ -136,24 +136,26 @@ Do not infer expiry from any generic 401.
 
 ## Task tracker
 
-Use the [delivery workflow](19-evolution-implementation-plan.md#how-a-task-ships).
-Each row is one proposed branch and PR. Enter `devenv shell` at the repository root.
-Preserve the six [M0 checks](adr/0004-github-actions.md#local-commands) throughout.
-Add the seventh check in M1-07. Keep every intermediate revision buildable and defer
-deployment until the API, SPA, examples and tests agree. Record each merged SHA and
-a sanitized evidence link when checking a row. All branch names and new commands below
-are proposals.
+Use `feat/m1-admin-sessions` for all eight tasks and one PR to `main`. Follow the
+[delivery workflow](19-evolution-implementation-plan.md#how-a-task-ships). Enter
+`devenv shell` at the repository root. Explain, review and test each task locally.
+Fix findings and review again. Create one or more approved commits per task and
+record the tested revision and a sanitized evidence link when checking each row.
 
-| Done | Task                                                                 | Depends on | Proposed branch             |
-| ---- | -------------------------------------------------------------------- | ---------- | --------------------------- |
-| [ ]  | [M1-01 · Startup](#m1-01-reject-invalid-configuration)               | M0         | `fix/startup-validation`    |
-| [ ]  | [M1-02 · Schema](#m1-02-review-and-migrate-session-storage)          | 01         | `feat/session-schema`       |
-| [ ]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | `feat/session-transactions` |
-| [ ]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | `feat/session-api`          |
-| [ ]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | `feat/browser-sessions`     |
-| [ ]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | `feat/owner-password`       |
-| [ ]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | `ci/frontend-sessions`      |
-| [ ]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | `docs/m1-acceptance`        |
+Preserve the six [M0 checks](adr/0004-github-actions.md#local-commands) throughout.
+Add the seventh check in M1-07. Keep intermediate revisions buildable and defer
+deployment until the API, SPA, examples and tests agree. New commands below are proposals.
+
+| Done | Task                                                                 | Depends on | Local evidence                           |
+| ---- | -------------------------------------------------------------------- | ---------- | ---------------------------------------- |
+| [ ]  | [M1-01 · Startup](#m1-01-reject-invalid-configuration)               | M0         | Invalid and valid process controls       |
+| [ ]  | [M1-02 · Schema](#m1-02-review-and-migrate-session-storage)          | 01         | Upgrade and reversal on disposable data  |
+| [ ]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | Concurrent transaction outcomes          |
+| [ ]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | HTTP contract and failure cases          |
+| [ ]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | Simulated tabs and refresh counts        |
+| [ ]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | Password change and session invalidation |
+| [ ]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | Local checks and runner failure tests    |
+| [ ]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | Browser pass and cutover rehearsal       |
 
 Review schema, backfill and recovery before migration work. Follow the
 [repository generation rules](../AGENTS.md#go-and-go-zero-rules). This plan does not
@@ -239,7 +241,7 @@ schema in place. After cutover, use the [coordinated rollback](#cutover-and-roll
   settings. Regenerate approved API bindings. Remove the legacy Redis rotation and JSON refresh
   path. Handle current-password errors separately from access expiry on `PATCH /admin/password`.
 - Update HTTP helpers, cookie jars, example variables, tests and the sanitized lifecycle verifier
-  in the same PR. Ensure the existing redirect and analytics assertions still run. Preserve the
+  as part of M1-04. Ensure the existing redirect and analytics assertions still run. Preserve the
   earlier access-token field used by Bearer clients. Update security and operator guidance.
 - Isolate Redis limiter errors from quota denials on login and refresh. Test RPC or MySQL
   failures after passing the limiter. Test Redis loss separately during logout and revocation.
@@ -318,8 +320,8 @@ Do not ship an interface that silently reports an uncertain result as successful
   out of artifacts. Preserve the primary failure when reporting or cleanup also fails.
 
 **Verify** — Exercise an empty run, a simulated failed assertion and a valid report. Run `make check`,
-the local job equivalents and the new session target. Verify all seven jobs on the PR and the
-resulting main push. Confirm install, test, reporting and teardown failures cannot produce green CI.
+the local job equivalents and the new session target. Confirm install, test, reporting and
+teardown failures produce nonzero exits. Reserve both hosted runs for the [milestone PR](#milestone-pr).
 
 **Rollback** — Revert a broken runner change, preserve the local command and mark this gate
 incomplete until both triggers pass again. A successful SPA build alone cannot close M1.
@@ -340,11 +342,26 @@ the task tracker and a new sanitized M1 verification record.
   baseline. Preserve the M0 record and keep Baseline B after M3.
 
 **Verify** — On a clean checkout repeat all seven local checks, `make test-integration` and
-the release rehearsal. Verify the PR and corresponding main run. Record which revision each
-piece of evidence tested. Keep the checklist open on missing evidence or a failed critical case.
+the release rehearsal. Review the full M1 change set and record the tested revision for each
+result. Check the task row when local acceptance passes. Leave the hosted exit criterion open.
 
 **Rollback** — Withdraw incorrect acceptance claims and repeat the failed cases after repair.
 Keep an earlier failure record with its revision and the corrected result.
+
+## Milestone PR
+
+After M1-01 through M1-08 pass local review and verification, follow the
+[PR procedure](17-git-workflow.md#milestone-pull-requests). With authorization, push
+`feat/m1-admin-sessions` and open one PR. Include the task-to-commit mapping and sanitized
+local evidence. Verify all seven jobs on the PR. Review any fixes, repeat affected local
+checks and verify the updated PR before merging.
+
+After an approved Rebase and merge, verify the merged content and all seven jobs on the
+new `main` push. Report both run links, tested revisions and the merged SHA in the final
+acceptance summary to the user. The committed record covers local acceptance. Complete
+the hosted criterion in that summary without opening a second PR for the run links.
+Close M1 only when the full [exit checklist](#exit-checklist) is satisfied.
+Clean up the local and remote branches after successful verification and authorization.
 
 ## Cutover and rollback
 

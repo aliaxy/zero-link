@@ -2,9 +2,12 @@
 
 ## Branch Workflow
 
-Do not make task changes directly on `main`. Create a task branch from `main` before implementation work.
+Keep `main` free of direct changes. From M1 onward, create one branch per milestone
+from current `main`. Reuse it across planning, implementation and local acceptance.
+Use a separate branch for standalone work outside the milestone.
 
-Branch prefixes should match the task type:
+Choose the prefix for the overall purpose of the branch. A feature branch can also contain
+documentation, test and CI commits.
 
 | Prefix   | Use                                                        |
 | -------- | ---------------------------------------------------------- |
@@ -19,7 +22,7 @@ Examples:
 ```text
 chore/config-example-local
 docs/update-local-development
-feat/link-redirect
+feat/m1-admin-sessions
 fix/cache-invalidation
 ci/add-github-actions
 ```
@@ -88,27 +91,32 @@ This configures Git to read hooks from `.githooks/`.
 Avoid bypassing the hook. If an emergency requires it, Git supports `--no-verify`, but the commit message should still
 be corrected before review.
 
-## Task pull requests
+## Milestone pull requests
 
-1. Start from current `main` with `git checkout -b <type>/<name>`. Use one plain branch per task.
-   Keep local configuration, credentials, raw test events and benchmark output out of the diff.
-2. Follow the [delivery plan](19-evolution-implementation-plan.md#how-a-task-ships). Review the
-   staged diff and run `git diff --cached --check`. Agents must show the staged changes and proposed
-   English commit message and obtain explicit confirmation before each commit, including a merge
-   or squash commit. Omit automated attribution.
-3. With authorization, push the branch and open a PR targeting `main`. Describe the problem,
-   approach, verification commands, sanitized results, limitations, risks and rollback.
-4. Check the [workflow](../.github/workflows/ci.yml) for the PR revision. Require successful
-   Quality, Race and coverage, Service build, SPA build, Compose and Isolated E2E jobs.
-   Review each job's final `phase=complete exit=0`. For test jobs, check counts
-   and `verified=true`. Inspect the race coverage artifact and the sanitized
-   E2E lifecycle transcript. A verified test stream alone cannot establish job success.
-   [CI publishes limited evidence](adr/0004-github-actions.md#evidence). Check individual
-   test names in the local `.cache/test-results/<suite>.<suffix>/summary.txt` only.
-   Keep that file and raw test events out of PRs and uploaded artifacts.
-5. Squash after review, passing checks and confirmation. Verify the separate push run on
-   `main` and the merged revision before deleting the task branch. Leave branch protection unchanged.
+1. Start once with `git checkout -b <type>/<name>` from current `main`. Continue on the same
+   branch for each [planned task](19-evolution-implementation-plan.md#how-a-task-ships).
+   Keep local configuration, credentials, raw test events and benchmark output out of Git.
+2. Explain each task, review the diff, fix findings and review the fixes. Run the relevant
+   local checks and record sanitized evidence. Split each task into one or more focused commits.
+   For every commit, run `git diff --cached --check`, show the staged changes and proposed
+   English message and wait for explicit user confirmation. Omit automated attribution.
+3. After the last task, review `git diff main...HEAD` and the full commit series. Run the
+   milestone's complete local checks and acceptance scenarios. With authorization, push the
+   branch and open one PR targeting `main`. Map tasks to commits and include the problem,
+   approach, verification commands, results, limitations, risks and rollback.
+4. Check the [workflow](../.github/workflows/ci.yml) for the exact PR revision. Require
+   Quality, Race and coverage, Service build, SPA build, Compose and Isolated E2E.
+   [M1-07](22-m1-admin-sessions.md#m1-07-require-frontend-session-tests) adds Frontend
+   Session Tests as a seventh check. Verify each job's final phase, exit and cleanup.
+   For Go test jobs check counts and `verified=true`. Inspect the race coverage artifact,
+   the sanitized E2E lifecycle transcript and the frontend execution summary once available.
+   Keep named local test results and raw events private under the [CI evidence policy](adr/0004-github-actions.md#evidence).
+   Fix failures on the same branch and recheck the updated PR revision.
+5. After approval and passing checks, use **Rebase and merge** to retain the reviewed commit
+   sequence. GitHub assigns new commit IDs. Verify the merged content and the separate push
+   run for the resulting `main` revision. Report both run links and the merged SHA to the
+   user in the final acceptance summary. Delete the local and remote branches only after all checks
+   pass and cleanup is authorized. Leave branch protection unchanged.
 
-The [M0 verification record](21-m0-verification.md#hosted-checks) links both runs for
-[PR #1](https://github.com/aliaxy/zero-link/pull/1). That PR used Rebase and merge by explicit
-request. Squash remains the default for subsequent tasks.
+The [M0 verification record](21-m0-verification.md#hosted-checks) illustrates how to distinguish
+a PR test merge from the subsequent push to `main`.

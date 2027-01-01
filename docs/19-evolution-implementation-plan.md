@@ -89,21 +89,21 @@ at equal offered load. Report run-to-run spread and unresolved accounting differ
 
 ## How a task ships
 
-1. Start the requested task on a plain branch from current `main` using `git checkout -b <type>/<name>`.
-   Follow [AGENTS.md](../AGENTS.md) and the [Git workflow](17-git-workflow.md). Keep one task per branch.
-2. Inspect the current implementation, reproduce the problem safely and save the before-state.
-   Explain the mechanism, compare alternatives and agree on observable acceptance criteria.
-3. Update the design note or ADR as needed. Add tests, make the smallest change and collect
-   after-state evidence. Review schema changes, backfills and recovery separately before migration work.
-4. Review the diff and tests. Record verification commands, results, limitations and rollback steps.
-   Assign each follow-up to a milestone. Keep secrets and machine-specific values out of Git.
-5. Show staged changes and the proposed English Conventional Commit message. Wait for explicit
-   confirmation before each commit, including a merge or squash commit. Omit automated attribution.
-6. Through M0-03, use the existing reviewed branch workflow. Use M0-04 as the first workflow PR
-   and verify the checks on its PR and subsequent main push. From then on, push one task per PR,
-   include context, approach, evidence, risks and rollback, and squash only after review, passing
-   checks and confirmation. Verify main before deleting the merged task branch. Leave remote branch
-   protection settings unchanged.
+1. From M1 onward, start each milestone on one plain branch from current `main` with
+   `git checkout -b <type>/<name>`. Reuse the branch for all tasks in that milestone.
+   Follow [AGENTS.md](../AGENTS.md) and the [Git workflow](17-git-workflow.md#milestone-pull-requests).
+2. For each task, inspect the current implementation, reproduce the problem safely and save
+   the before-state. Compare alternatives and agree on observable acceptance criteria.
+3. Update the design note or ADR as needed. Add tests and make the smallest change.
+   Review schema changes, backfills and recovery separately before migration work.
+4. Explain the change, review the diff and tests, fix findings and review again. Run local
+   checks and record results, limitations and rollback steps. Assign follow-ups to milestones.
+5. Make one or more focused commits per task. Show the staged changes and proposed English
+   Conventional Commit message and wait for explicit confirmation before each commit.
+   Omit automated attribution. Continue with the next requested task on the same branch.
+6. Once local acceptance and a full review pass, obtain authorization to push and open one
+   milestone PR. Resolve CI findings on that branch. Use Rebase and merge after approval and
+   passing checks. Verify the resulting `main` push before branch cleanup.
 
 ## Milestone review and learning
 

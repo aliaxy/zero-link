@@ -263,9 +263,10 @@ approval through a trusted channel independent of the agent.
 
 ## Implementation discipline and deferred work
 
-These notes describe future work. Start each implementation milestone only when requested. For each approved slice,
-start a task branch from main, reproduce the failure, update the relevant English design note, implement the smallest
-change and attach test evidence. Review migrations, backfills and rollback procedures separately before schema work.
+Start each implementation milestone only when requested. Keep its tasks on one branch from `main`.
+For each task, reproduce the problem, update the relevant English design note, implement the smallest
+change and attach local test evidence. Review migrations, backfills and rollback procedures separately
+before schema work. Review the full milestone before opening its [single PR](17-git-workflow.md#milestone-pull-requests).
 Follow [repository rules](../AGENTS.md) for generation and commit approval.
 
 Defer AIOps until traces can explain the M4 fault cases. Revisit a separate analytics store only if profiling shows
