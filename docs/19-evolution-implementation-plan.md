@@ -1,8 +1,9 @@
 # zero-link evolution implementation plan
 
-**Status** — Planning decisions agreed against `ed37de4`. Track implementation in the
-[M0 task list](20-m0-reproducible-baseline.md). The [design notes](18-optimization-and-agent-evolution.md)
-explain the failure cases, candidate solutions and demo. [Stages 1–9](16-implementation-plan.md) remain the
+**Status** — [M0 passed](21-m0-verification.md) at `66e5cb1`. The
+[M1 task list](22-m1-admin-sessions.md) records the decisions agreed against `adddd72`.
+The [design notes](18-optimization-and-agent-evolution.md) explain the failure cases,
+candidate solutions and demo. [Stages 1–9](16-implementation-plan.md) remain the
 history of the existing system.
 
 ## Product and scope
@@ -27,7 +28,7 @@ attribute changes to a specific revision. Decide whether M7 is worth doing after
 | Milestone                                | Technical prerequisites             | Evidence required to finish                                                                                                                                                                 | Decision to revisit at entry                                                                               |
 | ---------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | M0 · Reproducible baseline               | Existing services and migrations    | [Exit checklist](20-m0-reproducible-baseline.md#exit-checklist), including two isolated runs, CI and Baseline A                                                                             | Resolve fixture failures against the actual loaders and HTTP contracts                                     |
-| M1 · Admin sessions                      | M0                                  | Browser login, protected list and recovery. Ten simultaneous 401s share one refresh. Concurrent use of a refresh token yields at most one success. Test password changes and Redis failures | Token storage, lifetime, revocation guarantees and safe retries                                            |
+| M1 · Admin sessions                      | M0                                  | [Exit checklist](22-m1-admin-sessions.md#exit-checklist) including seven CI checks, real browser login, recovery, concurrent rotation, session revocation, dependency failures and rollback | [Session contract](22-m1-admin-sessions.md#session-contract) and cutover constraints                       |
 | M2 · Short-code ownership and resolution | M0                                  | One owner under contention, archived codes remain reserved, two RPC instances resolve committed links despite missed notifications. Verify edit, disable, deletion, expiry and restart      | Case compatibility, rollout and rollback, filter misses, stale reads and dependency errors                 |
 | M3 · Visit accounting                    | M0 and stable link fixtures         | For 100 accepted visits by one IP on one UTC day, verify 100 PV and 1 UV. Cover two IPs, date boundaries, failures, queue loss and shutdown under race detection                            | Transaction and deduplication design, loss budget and whether durable delivery is justified                |
 | M4 · Performance evidence                | M1–M3                               | Repeatable comparisons, spread, trace and bottleneck explanation. Demonstrate one improvement or document a measured limit                                                                  | Select the bottleneck from measurements and set targets against a control                                  |
@@ -109,7 +110,7 @@ at equal offered load. Report run-to-run spread and unresolved accounting differ
 At each exit, compare the results to the acceptance criteria, preserve evidence and assign remaining
 defects. Before implementing the next milestone, run a fresh design interview using those findings.
 Confirm scope, alternatives, dependencies, risks and rollback, then write its detailed English task plan.
-Only M0 is broken down today. Approval of a plan does not start implementation.
+Detailed task plans exist for M0 and M1. Approval of a plan does not start implementation.
 
 Use a separate, non-blocking mock interview. The developer explains the result first, then reviews
 follow-up questions, corrections and remaining knowledge gaps. Keep reusable decisions in the repository

@@ -1,8 +1,9 @@
 # Future Roadmap
 
-Start with the [implementation plan](19-evolution-implementation-plan.md) and
-[M0 tasks](20-m0-reproducible-baseline.md). The [design notes](18-optimization-and-agent-evolution.md)
-explain the trade-offs and interview demo. The items below remain a backlog.
+Start with the [implementation plan](19-evolution-implementation-plan.md),
+[M0 acceptance](21-m0-verification.md) and [M1 admin session tasks](22-m1-admin-sessions.md).
+The [design notes](18-optimization-and-agent-evolution.md) explain the trade-offs
+and interview demo. The items below remain a backlog.
 
 ## Account And Organization Features
 

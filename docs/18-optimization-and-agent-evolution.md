@@ -3,8 +3,9 @@
 **Design notes** · Original code review at `06603c4` · One developer
 
 See the [implementation plan](19-evolution-implementation-plan.md) for agreed sequencing and the
-[M0 task list](20-m0-reproducible-baseline.md) for the first milestone. Later design options remain
-open until their milestone review. All numerical targets below are acceptance criteria or proposed
+[M0 task list](20-m0-reproducible-baseline.md) for the first milestone.
+The [M1 plan](22-m1-admin-sessions.md) records the session decisions. Later milestones remain
+open until their design reviews. Numerical targets below are acceptance criteria or proposed
 experiments. See [Baseline A](benchmarks/baseline-a.md) for the first measured workload.
 
 ## Goal and agent demo
@@ -42,22 +43,24 @@ The [isolated runner](adr/0002-integration-runner.md) now provisions its own sto
 
 ## M1 · Restore the browser session flow
 
-- Check [startup validation](08-security-design.md#startup-config-validation).
-  Verify with a subprocess test that the API rejects an undersized JWT secret
-  before listening. Keep a passing control with valid configuration.
-- Align [Pinia](../web/admin/src/stores/auth.js), [Axios](../web/admin/src/api/http.js), httpyac and tests with
-  [LoginData](../services/link-api/internal/types/types.go). Decide and document session lifetime and storage. Prefer an
-  in-memory refresh token for the demo and require sign-in after reload. Clear legacy local storage.
-- Share one refresh attempt across concurrent 401 responses. Retry each eligible request once, exclude login and
-  refresh, and clear state on terminal failure. Avoid automatic retries after ambiguous write timeouts.
-- In [RefreshTokenStore](../services/link-api/internal/auth/refreshtoken.go), replace separate read and delete
-  operations with atomic single-use consumption. Define a failed issue after consumption as requiring sign-in. Test
-  simultaneous refresh and password change. Make revocation failure visible and document the remaining lifetime of
-  existing access tokens.
+The [M1 session plan](22-m1-admin-sessions.md) supersedes the earlier proposal to keep refresh
+tokens in memory and require login after reload. It also moves refresh authority from Redis
+to the same MySQL primary that stores the password. These are planned changes.
+See [M0 findings](21-m0-verification.md#known-limitations) for current behavior.
 
-**Exit evidence** — A real browser login, protected list and expired-session recovery. Ten concurrent 401s cause one
-refresh. Two requests presenting one refresh token yield at most one success. Old refresh tokens fail after successful
-password-change revocation. Lost Redis connectivity cannot silently produce a successful revocation claim.
+- Fail startup before listening on invalid API secret length, access TTL or RPC analytics salt.
+- Keep the access JWT in memory and use a same-origin HttpOnly refresh cookie. Recover after
+  reload, coordinate tabs and limit automatic replay to one retry per eligible protected query.
+- Validate sessions through RPC. Rotate a refresh credential once, revoke the matching session
+  on confirmed replay and invalidate all sessions in the password change transaction.
+  Keep Redis for caching and quotas. Distinguish quota errors from authentication dependency failures.
+
+**Exit evidence** — [Seven CI checks](22-m1-admin-sessions.md#m1-07-require-frontend-session-tests)
+include simulated frontend concurrency and real backend tests. Require one refresh for ten simultaneous
+access-expired responses, at most one issuance per refresh credential and no surviving session after
+successful revocation. Verify recovery and cross-tab behavior in a separate
+[local browser pass](22-m1-admin-sessions.md#local-browser-acceptance). Rehearse rollback without
+reviving earlier credentials.
 
 ## M2 · Make code ownership and resolution predictable
 
