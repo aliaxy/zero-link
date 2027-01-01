@@ -1,7 +1,7 @@
 # M1 · Admin sessions
 
-**Status** — Design agreed against `adddd72`. M1-01 through M1-05 passed local acceptance.
-M1-06 has [working-tree results](#m1-06-local-results) pending a clean revision.
+**Status** — Design agreed against `adddd72`. M1-01 through M1-06 passed local acceptance.
+M1-07 is in progress.
 [M0 acceptance](21-m0-verification.md#acceptance-review) established a reproducible backend.
 M1 must demonstrate a working browser session, including what happens when two requests
 try to refresh it and when the owner changes the password during a refresh.
@@ -154,7 +154,7 @@ deployment until the API, SPA, examples and tests agree. New commands below are 
 | [x]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | [`e11667e`](#m1-03-local-results)        |
 | [x]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | [`96bd9af`](#m1-04-local-results)        |
 | [x]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | [`918d64c`](#m1-05-local-results)        |
-| [ ]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | [Working tree](#m1-06-local-results)     |
+| [x]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | [`c8117ed`](#m1-06-local-results)        |
 | [ ]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | Local checks and runner failure tests    |
 | [ ]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | Browser pass and cutover rehearsal       |
 
@@ -387,7 +387,7 @@ Do not ship an interface that silently reports an uncertain result as successful
 
 #### M1-06 local results
 
-**Working tree based on `918d64c`** — `make web-install-frozen`, `make web-test-session`
+**Accepted at `c8117ed`** — `make web-install-frozen`, `make web-test-session`
 (94 tests in six files) and `make web-build` passed. The same suite passed in shuffled
 order with seed `9606`. Vite reported a main JavaScript chunk above 500 kB.
 
@@ -404,8 +404,7 @@ that a wrong current password preserved the cookie. A successful change expired 
 cookie, invalidated both access tokens and rejected the other device's refresh.
 The previous password failed to log in and the replacement succeeded.
 
-Repeat the checks on a clean revision before marking M1-06 complete. Native browser
-behavior and the full cutover rehearsal remain in M1-08.
+Native browser behavior and the full cutover rehearsal remain in M1-08.
 
 ### M1-07 Require frontend session tests
 
