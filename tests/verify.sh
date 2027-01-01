@@ -8,14 +8,18 @@ go=${GO:-go}
 # A nonempty value also overrides defaults persisted with go env -w.
 # Only the Make target selects tags. Never inherit -run or -skip filters.
 export GOFLAGS=-tags=
-mkdir -p .cache/test-results
-dir=$(mktemp -d ".cache/test-results/$suite.XXXXXXXX")
+root=${ZERO_LINK_TEST_RESULTS:-.cache/test-results}
+unset ZERO_LINK_TEST_RESULTS
+mkdir -p "$root"
+dir=$(mktemp -d "$root/$suite.XXXXXXXX")
 revision=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
 if [ -n "$(git status --porcelain 2>/dev/null)" ]; then revision="$revision-dirty"; fi
 printf 'Verifying %s at %s in %s\n' "$suite" "$revision" "$dir"
 
 # Use the same package selection and build flags for discovery and execution.
-"$go" list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' "$@" > "$dir/packages"
+"$go" list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' "$@" > "$dir/packages" || {
+    rc=$?; echo "$rc" > "$dir/list.status"; exit "$rc"
+}
 if [ "$suite" = race ]; then
     set -- "-coverprofile=$dir/coverage.out" "$@"
 fi
@@ -36,6 +40,7 @@ report_status=0
     cat >/dev/null
     exit "$rc"
 } || report_status=$?
+echo "$report_status" > "$dir/report.status"
 test_status=$(cat "$dir/test.status")
 tee_status=$(cat "$dir/tee.status")
 if [ "$test_status" -ne 0 ] || [ "$report_status" -ne 0 ] || [ "$tee_status" -ne 0 ]; then
@@ -49,7 +54,9 @@ fi
     cat "$dir/results"
 } > "$dir/summary.txt"
 if [ "$suite" = race ]; then
-    "$go" tool cover -func="$dir/coverage.out" > "$dir/coverage.txt"
+    "$go" tool cover -func="$dir/coverage.out" > "$dir/coverage.txt" || {
+        rc=$?; echo "$rc" > "$dir/cover.status"; exit "$rc"
+    }
     tail -n 1 "$dir/coverage.txt"
 fi
 grep -E '^(lifecycle |packages=)' "$dir/summary.txt"

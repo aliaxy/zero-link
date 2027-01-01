@@ -7,9 +7,15 @@ COMPOSE_FILE := deploy/docker-compose.yml
 COMPOSE_ENV_FILE := .env.compose.local
 MIGRATE ?= migrate
 
+ifeq ($(CI),)
 -include .env.local
+endif
 export
 
+# Record tool failures in CI while preserving direct local commands.
+ci_phase = $(if $(ZERO_LINK_TEST_RESULTS),bash tests/ci/phase.sh $(1))
+
+.PHONY: vulncheck build-services compose-check web-install-frozen
 .PHONY: check test-race infra-up infra-down migrate-up migrate-down run-api run-rpc test test-integration test-e2e lint fmt install-hooks web-install web-dev web-build web-preview compose-build compose-up compose-down compose-logs
 
 infra-up:
@@ -51,8 +57,15 @@ run-rpc:
 	$(GO_ENV) $(GO) run ./services/link-rpc -f etc/link-rpc.local.yaml
 
 check: lint
-	buf lint
+	$(call ci_phase,buf-lint) buf lint
+	$(call ci_phase,actionlint) actionlint .github/workflows/ci.yml
+	$(call ci_phase,shellcheck) shellcheck -x tests/ci/*.sh tests/verify.sh
+	$(call ci_phase,runner-tests) bash tests/ci/run_test.sh
 	$(MAKE) test
+	$(MAKE) vulncheck
+
+vulncheck:
+	$(GO_ENV) GOFLAGS=-tags= $(call ci_phase,govulncheck) govulncheck -test -tags=integration,bench ./...
 
 test:
 	@$(GO_ENV) sh tests/verify.sh unit ./...
@@ -78,8 +91,8 @@ test-e2e:
 
 lint: override export GOFLAGS := -tags=
 lint:
-	$(GO_ENV) GOLANGCI_LINT_CACHE=$(CURDIR)/.cache/golangci-lint golangci-lint run ./...
-	$(GO_ENV) GOLANGCI_LINT_CACHE=$(CURDIR)/.cache/golangci-lint golangci-lint run --build-tags=integration,bench ./...
+	$(GO_ENV) GOLANGCI_LINT_CACHE=$(CURDIR)/.cache/golangci-lint $(call ci_phase,go-lint) golangci-lint run ./...
+	$(GO_ENV) GOLANGCI_LINT_CACHE=$(CURDIR)/.cache/golangci-lint $(call ci_phase,go-lint-tagged) golangci-lint run --build-tags=integration,bench ./...
 
 fmt:
 	@if $(FIND_GO_FILES) | grep -q .; then \
@@ -88,6 +101,16 @@ fmt:
 		echo "No Go files to format."; \
 	fi
 
+build-services:
+	$(GO_ENV) $(call ci_phase,build-services) $(GO) build ./services/link-api ./services/link-rpc
+
+compose-check:
+	$(call ci_phase,infra-config) $(DOCKER_COMPOSE) -f $(INFRA_COMPOSE) config --quiet
+	$(call ci_phase,compose-config) $(DOCKER_COMPOSE) --env-file .env.compose.example -f $(COMPOSE_FILE) config --quiet
+
+web-install-frozen:
+	$(call ci_phase,web-install-frozen) pnpm --dir web/admin install --frozen-lockfile
+
 web-install:
 	cd web/admin && pnpm install
 
@@ -95,7 +118,7 @@ web-dev:
 	cd web/admin && pnpm dev
 
 web-build:
-	cd web/admin && pnpm build
+	$(call ci_phase,web-build) pnpm --dir web/admin build
 
 web-preview:
 	cd web/admin && pnpm preview

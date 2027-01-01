@@ -111,7 +111,7 @@ func (r *report) record(e event) error {
 	return nil
 }
 
-func verify(input io.Reader, diagnostics io.Writer, suite string, expected []string) (*report, error) {
+func verify(input io.Reader, progress *progress, suite string, expected []string) (*report, error) {
 	// Drain failed jobs too. Closing the pipe early could interrupt Go and lose teardown evidence.
 	var firstErr error
 	r := &report{packages: make(map[string]*packageRun)}
@@ -126,7 +126,7 @@ func verify(input io.Reader, diagnostics io.Writer, suite string, expected []str
 			_, _ = io.Copy(io.Discard, input)
 			return nil, errors.New("malformed or truncated Go test JSON")
 		}
-		writeDiagnostic(diagnostics, e)
+		progress.observe(e)
 		if firstErr == nil {
 			if err := r.record(e); err != nil {
 				firstErr = fmt.Errorf("%s %s: %w", e.Package, e.Test, err)
@@ -214,6 +214,7 @@ func (r *report) summary() string {
 
 func main() {
 	suite := flag.String("suite", "", "unit, race, integration or e2e")
+	public := flag.Bool("public", false, "emit only allowlisted CI evidence from verified events")
 	manifest := flag.String("packages", "", "go list output with packages containing tests")
 	flag.Parse()
 	data, err := os.ReadFile(*manifest)
@@ -221,7 +222,18 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	r, err := verify(os.Stdin, os.Stderr, *suite, strings.Fields(string(data)))
+	progress := new(progress)
+	if !*public {
+		progress.live = os.Stderr
+	}
+	r, err := verify(os.Stdin, progress, *suite, strings.Fields(string(data)))
+	if *public {
+		// Never print an error containing package names, test names or raw events.
+		if _, writeErr := os.Stdout.Write(progress.evidence(r)); err != nil || writeErr != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "testreport:", err)
 		os.Exit(1)

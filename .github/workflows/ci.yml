@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {check: quality, name: Quality}
+          - {check: race, name: Race and coverage}
+          - {check: services, name: Service build}
+          - {check: spa, name: SPA build}
+          - {check: compose, name: Compose}
+          - {check: e2e, name: Isolated E2E}
+    env:
+      CHECK: ${{ matrix.check }}
+    steps:
+      - name: Start setup timer
+        id: timer
+        run: echo "SETUP_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        id: nix
+        with:
+          extra_nix_config: |
+            extra-substituters = https://devenv.cachix.org
+            extra-trusted-public-keys = devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw=
+
+      - name: Enter locked environment
+        id: tools
+        run: |
+          phase=install-devenv
+          trap 'echo "phase=$phase exit=$?" > "$RUNNER_TEMP/setup-error.txt"' ERR
+          rev=$(jq -er '.nodes.devenv.locked.rev' devenv.lock)
+          [[ $rev =~ ^[0-9a-f]{40}$ ]]
+          nix profile add "github:cachix/devenv/$rev#devenv" > "$RUNNER_TEMP/install.log" 2>&1
+          phase=enter-shell
+          devenv shell -- bash tests/ci/tools.sh "$CHECK" > "$RUNNER_TEMP/shell.log" 2>&1
+          phase=check-lock
+          git diff --quiet HEAD -- devenv.lock
+
+      - name: Restore locked dependencies
+        if: steps.tools.outputs.deps != 'none'
+        id: deps
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.tools.outputs.path }}
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.tools.outputs.deps }}-${{ hashFiles('devenv.lock', 'go.mod', 'go.sum', 'web/admin/pnpm-lock.yaml', 'web/admin/pnpm-workspace.yaml') }}
+
+      - name: Run check
+        id: run
+        run: bash tests/ci/launch.sh
+
+      - name: Publish job summary
+        id: summary
+        if: always()
+        env:
+          TIMER: ${{ steps.timer.outcome }}
+          CHECKOUT: ${{ steps.checkout.outcome }}
+          NIX: ${{ steps.nix.outcome }}
+          DEPS: ${{ steps.deps.outcome }}
+          CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
+          TOOLS: ${{ steps.tools.outcome }}
+          RESULT: ${{ steps.run.outcome }}
+        run: |
+          if [[ $CHECK == race && -s $RUNNER_TEMP/results/coverage.out ]]; then
+            echo "coverage=true" >> "$GITHUB_OUTPUT"
+          fi
+          cache=$DEPS
+          if [[ $DEPS == success ]]; then
+            cache=miss
+            if [[ $CACHE_HIT == true ]]; then cache=hit; fi
+          fi
+          report="$RUNNER_TEMP/report.txt"
+          summary="$RUNNER_TEMP/results/summary.txt"
+          {
+            echo "revision=$GITHUB_SHA cache=$cache"
+            if [[ $TOOLS == success ]]; then cat "$RUNNER_TEMP/tools.txt"; fi
+            if [[ -s $summary ]]; then
+              cat "$summary"
+            elif [[ -s $RUNNER_TEMP/setup-error.txt ]]; then
+              cat "$RUNNER_TEMP/setup-error.txt"
+            elif [[ $TIMER != success ]]; then
+              echo "phase=timer outcome=$TIMER"
+            elif [[ $CHECKOUT != success ]]; then
+              echo "phase=checkout outcome=$CHECKOUT"
+            elif [[ $NIX != success ]]; then
+              echo "phase=install-nix outcome=$NIX"
+            elif [[ $TOOLS != success ]]; then
+              echo "phase=enter-shell outcome=$TOOLS"
+            elif [[ $DEPS == failure || $DEPS == cancelled ]]; then
+              echo "phase=restore-cache outcome=$DEPS"
+            else
+              echo "phase=run-check outcome=$RESULT"
+            fi
+          } > "$report"
+          {
+            echo "### $CHECK"
+            echo '~~~text'
+            cat "$report"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [[ $RESULT == success ]] && grep -qx 'phase=complete exit=0' "$summary"
+
+      - name: Retain job evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.check }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/report.txt
+          if-no-files-found: error
+          retention-days: ${{ job.status == 'success' && 7 || 14 }}
+
+      - name: Retain unit coverage
+        if: always() && matrix.check == 'race' && steps.summary.outputs.coverage == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/results/coverage.out
+          if-no-files-found: error
+          retention-days: 14

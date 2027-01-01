@@ -6,6 +6,9 @@
     golangci-lint
     golangci-lint-langserver
     buf
+    govulncheck
+    actionlint
+    shellcheck
   ];
 
   enterTest = ''

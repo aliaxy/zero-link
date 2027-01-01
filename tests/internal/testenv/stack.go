@@ -17,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/aliaxy/zero-link/tests/internal/diagnostics"
 )
 
 const (
@@ -165,14 +167,9 @@ func (d *startupDiagnostic) Write(data []byte) (int, error) {
 	if d.category != "" {
 		return len(data), nil
 	}
-	for _, reason := range []string{
-		"address already in use", "connection refused", "access denied",
-		"invalid config", "config file", "is not set", "type mismatch", "panic:",
-	} {
-		if strings.Contains(out, reason) {
-			d.category = reason
-			break
-		}
+	d.category = diagnostics.Category(out)
+	if d.category != "" && os.Getenv("CI") != "" {
+		_, _ = fmt.Fprintf(os.Stderr, "service %s: %s\n", d.name, d.category)
 	}
 	return len(data), nil
 }

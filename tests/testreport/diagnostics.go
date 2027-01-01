@@ -1,13 +1,13 @@
 package main
 
 import (
-	"fmt"
-	"io"
 	"regexp"
 	"strings"
+
+	"github.com/aliaxy/zero-link/tests/internal/diagnostics"
 )
 
-// This is the only raw line we forward. Validate the run ID, duration and
+// Validate the run ID, duration and
 // container IDs before exposing the locally requested cleanup command.
 var hold = regexp.MustCompile(`^test stores [A-Z2-7]{26}: automatic cleanup in [0-9.hmsµn]+\. ` +
 	`To remove now, run docker rm -fv [a-f0-9]{64}( [a-f0-9]{64})?$`)
@@ -18,7 +18,7 @@ func diagnostic(e event) string {
 	}
 	line := strings.TrimSpace(e.Output)
 	switch {
-	case hold.MatchString(line):
+	case diagnostics.IsServiceLine(line), hold.MatchString(line):
 		return line
 	case strings.Contains(line, "local Docker daemon"), strings.Contains(line, "Docker endpoint"):
 		return "Local Docker unavailable. Start Docker and check docker info and DOCKER_HOST."
@@ -36,10 +36,4 @@ func diagnostic(e event) string {
 		return "Test stack failed. Inspect the private event stream."
 	}
 	return ""
-}
-
-func writeDiagnostic(w io.Writer, e event) {
-	if message := diagnostic(e); message != "" {
-		_, _ = fmt.Fprintln(w, message)
-	}
 }

@@ -15,7 +15,7 @@
       exec = "make lint";
     };
     "zero:check" = {
-      description = "Check Go and Protobuf, then run unit tests";
+      description = "Check Go, Protobuf, CI scripts, unit tests and known vulnerabilities";
       exec = "make check";
     };
     "zero:test-race" = {
@@ -29,6 +29,18 @@
     "zero:test-e2e" = {
       description = "Verify the isolated HTTP lifecycle with local Docker";
       exec = "make test-e2e";
+    };
+    "zero:build-services" = {
+      description = "Check both Go builds without frontend dependencies";
+      exec = "make build-services";
+    };
+    "zero:build-spa" = {
+      description = "Install locked dependencies and build the admin SPA";
+      exec = "make web-install-frozen && make web-build";
+    };
+    "zero:compose-check" = {
+      description = "Validate both Compose files with example values";
+      exec = "make compose-check";
     };
     "zero:build" = {
       description = "Compile both Go binaries into bin/ and build the admin SPA";

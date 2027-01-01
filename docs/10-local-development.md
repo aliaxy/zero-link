@@ -17,10 +17,13 @@ Continue using `make infra-up` and `make infra-down` for MySQL and Redis.
 | ---------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `devenv info`                            | Inspect the resolved toolchain, processes and tasks.                                          |
 | `devenv test`                            | Check required tools, the MySQL driver, Buf lint and Go unit tests without starting services. |
-| `devenv tasks run zero:check`            | Run Go lint, Buf lint and verified unit tests via `make check`.                               |
+| `devenv tasks run zero:check`            | Run lint, CI checks, unit tests and vulnerability scanning.                                   |
 | `devenv tasks run zero:test-race`        | Run unit tests with race detection and report coverage.                                       |
 | `devenv tasks run zero:test-integration` | Run unit tests, then the isolated store and HTTP suites.                                      |
 | `devenv tasks run zero:test-e2e`         | Verify the HTTP lifecycle with local Docker.                                                  |
+| `devenv tasks run zero:build-services`   | Compile both services without installing frontend dependencies.                               |
+| `devenv tasks run zero:build-spa`        | Install the frozen pnpm lockfile and build the admin SPA.                                     |
+| `devenv tasks run zero:compose-check`    | Validate both Compose files using example values.                                             |
 | `devenv tasks run zero:build`            | Build both Go binaries in `bin/` and the SPA in `web/admin/dist/` after `make web-install`.   |
 | `devenv --profile codegen shell`         | Add goctl, protoc and both Go plugins. Generation remains manual.                             |
 | `devenv --profile rpc shell`             | Add grpcurl and grpcui for interactive RPC inspection.                                        |
@@ -93,16 +96,26 @@ make migrate-up
 make migrate-down
 make run-rpc
 make run-api
-make check             # Go lint, Buf lint and unit tests
+make check             # lint, workflow and shell checks, unit tests and vulnerability scanning
+make vulncheck          # scan Go code including integration and benchmark tests
 make test              # unit tests only
 make test-race         # unit tests with race detection and coverage
 make test-e2e          # isolated HTTP suite (local Docker daemon)
 make test-integration  # unit tests, then store and HTTP suites
+make build-services    # compile both services without the SPA
+make compose-check     # validate infrastructure and deployment configuration
+make web-install-frozen # install the SPA dependencies exactly as locked
 make web-install
 make web-dev
 make web-build
 make web-preview
 ```
+
+The [GitHub Actions workflow](adr/0004-github-actions.md) uses the same Make targets.
+devenv provides actionlint, ShellCheck and govulncheck. The vulnerability scan uses the
+Go vulnerability database and requires network access. Findings and scanner errors both fail
+`make check`. See the [current blocker](adr/0004-github-actions.md#verification).
+When `CI` is set, Make skips `.env.local`. The Compose check uses `.env.compose.example` for the full stack.
 
 The verification targets override `GOFLAGS` to keep local filters and tags out of the results.
 Use `go test` directly for a focused run. Each test command prints its private directory under `.cache/test-results/`. See

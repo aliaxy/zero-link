@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -58,7 +57,7 @@ func TestVerifiedReport(t *testing.T) {
 		event{Action: "start", Package: "empty"},
 		event{Action: "output", Package: "empty", Output: "?   \tempty\t[no test files]\n"},
 		event{Action: "skip", Package: "empty"})
-	r, err := verify(strings.NewReader(stream(t, events)), io.Discard, "e2e", []string{httpSuite})
+	r, err := verify(strings.NewReader(stream(t, events)), &progress{}, "e2e", []string{httpSuite})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,12 +107,12 @@ func TestRejectInvalidReport(t *testing.T) {
 		"after-package":      first + scenario + auth + end + scenario,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := verify(strings.NewReader(input), io.Discard, "e2e", []string{httpSuite}); err == nil {
+			if _, err := verify(strings.NewReader(input), &progress{}, "e2e", []string{httpSuite}); err == nil {
 				t.Fatal("invalid report accepted")
 			}
 		})
 	}
-	if _, err := verify(strings.NewReader(stream(t, ok)), io.Discard, "e2e", []string{httpSuite, "missing"}); err == nil {
+	if _, err := verify(strings.NewReader(stream(t, ok)), &progress{}, "e2e", []string{httpSuite, "missing"}); err == nil {
 		t.Fatal("missing package accepted")
 	}
 }
@@ -130,7 +129,7 @@ func TestRejectMixedUnitReport(t *testing.T) {
 	mixed := unit + strings.Replace(stream(t, httpEvents()), "login", "secret-marker", 1)
 	for _, suite := range []string{"unit", "race"} {
 		t.Run(suite, func(t *testing.T) {
-			_, err := verify(strings.NewReader(mixed), io.Discard, suite, []string{middleware, httpSuite})
+			_, err := verify(strings.NewReader(mixed), &progress{}, suite, []string{middleware, httpSuite})
 			if err == nil {
 				t.Fatal("HTTP transcript accepted for unit tests")
 			}

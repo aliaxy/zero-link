@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,7 +22,7 @@ func TestRejectDamagedTranscript(t *testing.T) {
 			events := httpEvents()
 			i := slices.IndexFunc(events, func(e event) bool { return strings.Contains(e.Output, "2026-03-31") })
 			events[i].Output = change(events[i].Output)
-			if _, err := verify(strings.NewReader(stream(t, events)), io.Discard, "e2e", []string{httpSuite}); err == nil {
+			if _, err := verify(strings.NewReader(stream(t, events)), &progress{}, "e2e", []string{httpSuite}); err == nil {
 				t.Fatal("damaged daily counts accepted")
 			}
 		})

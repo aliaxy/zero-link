@@ -1,7 +1,8 @@
 # M0 · Reproducible engineering baseline
 
-**Status** — Planned against `ed37de4`. M0-01 merged in `3cc82d2` and M0-02 in `4eb606d`. The commands below
-describe the intended result of each task. See the [delivery plan](19-evolution-implementation-plan.md)
+**Status** — Planned against `ed37de4`. M0-01 merged in `3cc82d2`, M0-02 in `4eb606d`
+and M0-03 in `6c85869`. The commands below describe the intended result of each task.
+See the [delivery plan](19-evolution-implementation-plan.md)
 for workflow and later milestones, and the [design notes](18-optimization-and-agent-evolution.md)
 for the business problems that motivate the baseline.
 
@@ -19,8 +20,8 @@ and a link to the sanitized evidence. Each row is a separate task branch.
 | ---- | ----------------------------------------------------------- | ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------ |
 | [x]  | [M0-01](#m0-01-isolate-the-stores)                          | Existing migrations | `feat/integration-isolation` | [Disposable stores and local verification](adr/0001-isolated-test-stores.md#evidence-and-review) |
 | [x]  | [M0-02](#m0-02-repair-the-integration-runner)               | 01                  | `fix/integration-contracts`  | [Compiled services and runner evidence](adr/0002-integration-runner.md)                          |
-| [ ]  | [M0-03](#m0-03-verify-the-business-flow-and-test-execution) | 02                  | `chore/integration-runner`   | [One-link transcript and test execution checks](adr/0003-test-execution.md#local-verification)   |
-| [ ]  | [M0-04](#m0-04-run-ci-on-github-actions)                    | 03                  | `ci/github-actions`          | Verified PR and main checks                                                                      |
+| [x]  | [M0-03](#m0-03-verify-the-business-flow-and-test-execution) | 02                  | `chore/integration-runner`   | [One-link transcript and test execution checks](adr/0003-test-execution.md#local-verification)   |
+| [ ]  | [M0-04](#m0-04-run-ci-on-github-actions)                    | 03                  | `ci/github-actions`          | [PR and main checks](adr/0004-github-actions.md#verification)                                    |
 | [ ]  | [M0-05](#m0-05-build-the-benchmark-harness)                 | 01, 02              | `chore/benchmark`            | Versioned k6 workload and collector                                                              |
 | [ ]  | [M0-06](#m0-06-record-baseline-a)                           | 05                  | `docs/performance-baseline`  | Reproducible Baseline A report                                                                   |
 | [ ]  | [M0-07](#m0-07-align-the-project-documentation)             | 01–06               | `docs/project-alignment`     | Verified contributor and operator instructions                                                   |

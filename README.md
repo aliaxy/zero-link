@@ -68,7 +68,9 @@ make web-dev
 
 Open `http://localhost:5173` and sign in with the seeded administrator (`admin` / `zerolink`).
 
-Run lint and unit tests, then check for races and collect unit coverage.
+Run lint, workflow checks, unit tests and vulnerability scanning.
+Run the race check separately for unit coverage.
+The [current dependency findings](docs/adr/0004-github-actions.md#verification) block `make check`.
 
 ```bash
 make check
@@ -79,6 +81,9 @@ With a local Docker daemon, `make test-e2e` builds both services and runs the HT
 against disposable MySQL and Redis containers. No Compose stack, local configuration files
 or manual migrations are required. See the [runner notes](docs/adr/0002-integration-runner.md)
 and [test reports](docs/adr/0003-test-execution.md) for named results and the redacted HTTP transcript.
+
+See [GitHub Actions](docs/adr/0004-github-actions.md) for the six PR and main checks,
+their local commands and the status of hosted verification.
 
 ## Documentation
 
