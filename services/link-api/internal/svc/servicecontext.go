@@ -12,6 +12,7 @@ import (
 	"github.com/aliaxy/zero-link/services/link-rpc/client/analyticsservice"
 	"github.com/aliaxy/zero-link/services/link-rpc/client/healthservice"
 	"github.com/aliaxy/zero-link/services/link-rpc/client/linkservice"
+	linkv1 "github.com/aliaxy/zero-link/services/link-rpc/pb/link/v1"
 
 	"github.com/zeromicro/go-zero/core/proc"
 	"github.com/zeromicro/go-zero/core/stores/redis"
@@ -42,6 +43,10 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		TokenTTLSeconds: c.Auth.TokenTTLSeconds,
 	})
 
+	// Failed and slow calls must never log passwords or credential digests.
+	for _, method := range linkv1.AdminService_ServiceDesc.Methods {
+		zrpc.DontLogClientContentForMethod("/" + linkv1.AdminService_ServiceDesc.ServiceName + "/" + method.MethodName)
+	}
 	rpcClient := zrpc.MustNewClient(c.LinkRPC)
 	analyticsRPC := analyticsservice.NewAnalyticsService(rpcClient)
 	redisClient := redis.MustNewRedis(c.Redis)

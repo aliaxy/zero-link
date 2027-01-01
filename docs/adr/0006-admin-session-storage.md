@@ -36,8 +36,10 @@ until the coordinated switch. Redis retains quotas and caches afterwards.
 1. Find a candidate owner and session by ID or digest. This preliminary lookup
    grants no access. On the primary, lock the owner first, then the session,
    then its credential. Recheck membership, status and times using locking
-   reads. Use a consistent session ID order for multi-session operations.
-   Compute password hashes outside the lock and recheck the stored hash inside.
+   reads. The exclusive owner lock serializes writers for that account. Password
+   changes recheck the initiating session and its credential first, then issue
+   the owner-wide update in session ID order. Compute password hashes outside
+   the lock and recheck the stored hash inside.
 2. Insert a session and its first digest together. For rotation, mark exactly
    one current digest consumed, then insert its replacement. Roll back both
    on failure. The database enforces at most one current digest. The transaction
@@ -46,6 +48,30 @@ until the coordinated switch. Redis retains quotas and caches afterwards.
    commits revocation of that session before returning a denial. Unknown digests
    cannot revoke anything. Logout stamps the session. Password change stamps
    all unrevoked sessions for that owner in the password transaction.
+
+### M1-03 implementation
+
+The [session store](../../services/link-rpc/internal/model/sessions.go) owns the
+transaction like the existing link archiver. It uses a dedicated UTC `database/sql`
+pool against the configured primary, capped at 16 open connections. This keeps bound
+hashes and digests out of statement logging and makes the commit result explicit.
+Both legacy and session-aware admin reads bypass the generated admin cache.
+Both password RPCs revoke all MySQL sessions. The legacy HTTP path still owns
+Redis token revocation until M1-04.
+
+The API generates a fresh 32-byte random credential per login or rotation and
+sends only the SHA-256 digest of its URL-safe encoding. The server returns the
+owner profile, session ID and both UTC deadlines in Unix microseconds. Logout
+accepts a digest from the same session even after a racing rotation. Deleting a
+cookie and the HTTP error contract belong to M1-04.
+
+Map an invalid session or login to `Unauthenticated`, an incorrect current password
+on the session-aware RPC to `PermissionDenied` and a failed commit to `Unknown`.
+The legacy password RPC preserves `Unauthenticated` for an incorrect password.
+Reserve `Aborted` for confirmed pre-commit store failures. A transport error such
+as `Unavailable` or a lost response leaves the outcome uncertain. Do not repeat
+a mutation automatically. Only a confirmed abort permits a later manual retry.
+Disable request content logging for AdminService on both sides.
 
 ## Retention and capacity
 
@@ -60,6 +86,8 @@ Delete at most 500 child rows per transaction using the session index, then
 delete the parent only when no children remain. Commit and yield between
 batches. Revisit unfinished parents on the next pass. A stalled worker cannot
 prolong validity. Restrictive foreign keys prevent an unbounded cascade.
+The [worker](../../services/link-rpc/internal/cleanup/sessions.go) runs at startup
+and once a minute. Shutdown cancels the pass and waits before closing the pool.
 
 ## When to reconsider
 

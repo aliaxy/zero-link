@@ -39,8 +39,8 @@ message ShortLinkSummary {
 
 message DailyStat {
   string stat_date = 1;
-  int64  pv        = 2;
-  int64  uv        = 3;
+  int64 pv = 2;
+  int64 uv = 3;
 }
 
 // ─── HealthService ───────────────────────────────────────────────────────────
@@ -76,17 +76,75 @@ message GetAdminProfileResponse {
 }
 
 message ChangePasswordRequest {
-  int64  admin_id     = 1;
+  int64 admin_id = 1;
   string old_password = 2;
   string new_password = 3;
 }
 
 message ChangePasswordResponse {}
 
+// Session IDs are 16 random bytes. Refresh digests are 32 raw SHA-256 bytes.
+// The API keeps the corresponding opaque credentials until RPC success.
+message AdminSession {
+  bytes session_id = 1;
+  AdminProfile admin = 2;
+  int64 idle_expires_unix_micros = 3;
+  int64 absolute_expires_unix_micros = 4;
+}
+
+message CreateAdminSessionRequest {
+  string username = 1;
+  string password = 2;
+  bytes refresh_digest = 3;
+}
+
+message CreateAdminSessionResponse {
+  AdminSession session = 1;
+}
+
+message ValidateAdminSessionRequest {
+  int64 admin_id = 1;
+  bytes session_id = 2;
+  bool foreground = 3;
+}
+
+message ValidateAdminSessionResponse {
+  AdminSession session = 1;
+}
+
+message RotateAdminSessionRequest {
+  bytes refresh_digest = 1;
+  bytes replacement_digest = 2;
+}
+
+message RotateAdminSessionResponse {
+  AdminSession session = 1;
+}
+
+message RevokeAdminSessionRequest {
+  bytes refresh_digest = 1;
+}
+
+message RevokeAdminSessionResponse {}
+
+message ChangeSessionPasswordRequest {
+  int64 admin_id = 1;
+  bytes session_id = 2;
+  string old_password = 3;
+  string new_password = 4;
+}
+
+message ChangeSessionPasswordResponse {}
+
 service AdminService {
   rpc AuthenticateAdmin(AuthenticateAdminRequest) returns (AuthenticateAdminResponse);
   rpc GetAdminProfile(GetAdminProfileRequest) returns (GetAdminProfileResponse);
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
+  rpc CreateAdminSession(CreateAdminSessionRequest) returns (CreateAdminSessionResponse);
+  rpc ValidateAdminSession(ValidateAdminSessionRequest) returns (ValidateAdminSessionResponse);
+  rpc RotateAdminSession(RotateAdminSessionRequest) returns (RotateAdminSessionResponse);
+  rpc RevokeAdminSession(RevokeAdminSessionRequest) returns (RevokeAdminSessionResponse);
+  rpc ChangeSessionPassword(ChangeSessionPasswordRequest) returns (ChangeSessionPasswordResponse);
 }
 
 // ─── LinkService ─────────────────────────────────────────────────────────────
@@ -168,24 +226,24 @@ service LinkService {
 // ─── AnalyticsService ────────────────────────────────────────────────────────
 
 message RecordVisitRequest {
-  string code       = 1;
+  string code = 1;
   string visited_at = 2;
-  string ip         = 3;
+  string ip = 3;
   string user_agent = 4;
-  string referer    = 5;
+  string referer = 5;
 }
 
 message RecordVisitResponse {}
 
 message GetLinkStatsRequest {
-  int64  link_id = 1;
-  string from    = 2;
-  string to      = 3;
+  int64 link_id = 1;
+  string from = 2;
+  string to = 3;
 }
 
 message GetLinkStatsResponse {
-  int64             link_id = 1;
-  repeated DailyStat items  = 2;
+  int64 link_id = 1;
+  repeated DailyStat items = 2;
 }
 
 service AnalyticsService {

@@ -143,7 +143,7 @@ for what runs today. The isolated runner now owns migration and seed setup.
 ## Running and interpreting the suites
 
 Run `make test` for unit tests or `make test-integration` to run them before the
-store and HTTP integration packages. No host services, local YAML, infrastructure
+store, session RPC and HTTP integration packages. No host services, local YAML, infrastructure
 stack or manual migrations are required for these integration tests. A missing
 Docker daemon fails setup. Use a local Docker engine with permission to create
 containers and publish temporary loopback ports.
@@ -153,6 +153,31 @@ Check the named tests, subtests and lifecycle transcript. Empty, skipped or fail
 runs fail verification. Compare two separate `make test-e2e` invocations for fresh
 stores. Repetition inside one test process shares setup. See the [M0 evidence](21-m0-verification.md)
 and [report format](adr/0003-test-execution.md). Keep raw events private.
+
+### Session transactions
+
+`make test-integration` requires [TestSessionTransactions](../services/link-rpc/internal/server/adminservice/sessions_integration_test.go).
+Two in-memory gRPC servers run the generated AdminService handlers against separate
+single-connection pools on one disposable MySQL primary. The integration-only
+[database fixture](../tests/sessiondb/sessiondb.go) delegates container ownership and
+migration to the same isolated runner. The test advances a shared UTC clock without sleeps.
+
+Recheck with the race detector from the repository root. The regular `make test-race`
+target covers unit tests only.
+
+```bash
+go test -race -count=2 -tags=integration ./services/link-rpc/internal/server/adminservice
+```
+
+Verify both the returned decisions and the state observed by a subsequent request.
+Two competing rotations can yield one successful response and zero surviving sessions
+for that login. For logout and password change, hold the first successful response
+after commit and execute the other operation before releasing it. Exercise both
+commit orders. Hold a successful authorization across logout and check that the
+next authorization fails. Simulate loss of a committed rotation response and
+verify the replacement on the other connection. A duplicate replacement digest and a temporary constraint rejecting
+revocation exercise rollback. Never apply those fixtures to a persistent database.
+The session suite is separate from the HTTP-only `make test-e2e` target.
 
 ### Startup validation
 

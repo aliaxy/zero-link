@@ -160,3 +160,18 @@ func TestQuotaReport(t *testing.T) {
 		}
 	}
 }
+
+func TestRejectSessionTransactionsInUnitReport(t *testing.T) {
+	events := stream(t, []event{
+		{Action: "start", Package: sessionSuite},
+		{Action: "run", Package: sessionSuite, Test: "TestSessionTransactions"},
+		{Action: "pass", Package: sessionSuite, Test: "TestSessionTransactions"},
+		{Action: "pass", Package: sessionSuite},
+	})
+	for _, suite := range []string{"unit", "race"} {
+		_, err := verify(strings.NewReader(events), &progress{}, suite, []string{sessionSuite})
+		if err == nil || !strings.Contains(err.Error(), "integration package in unit run") {
+			t.Fatalf("%s did not reject Docker-only suite: %v", suite, err)
+		}
+	}
+}
