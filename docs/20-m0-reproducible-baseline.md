@@ -2,7 +2,8 @@
 
 **Status** — Planned against `ed37de4`. M0-01 merged in `3cc82d2`, M0-02 in `4eb606d`
 and M0-03 in `6c85869`. M0-04 merged in `b4688c7`. The main push passed all six jobs.
-PR verification is pending. The commands below describe the intended result of each task.
+PR verification is pending. M0-05 merged locally in `cb4f99a` and supplied the clean
+[Baseline A](benchmarks/baseline-a.md) revision. The commands below describe the intended result of each task.
 See the [delivery plan](19-evolution-implementation-plan.md)
 for workflow and later milestones, and the [design notes](18-optimization-and-agent-evolution.md)
 for the business problems that motivate the baseline.
@@ -23,8 +24,8 @@ and a link to the sanitized evidence. Each row is a separate task branch.
 | [x]  | [M0-02](#m0-02-repair-the-integration-runner)               | 01                  | `fix/integration-contracts`  | [Compiled services and runner evidence](adr/0002-integration-runner.md)                          |
 | [x]  | [M0-03](#m0-03-verify-the-business-flow-and-test-execution) | 02                  | `chore/integration-runner`   | [One-link transcript and test execution checks](adr/0003-test-execution.md#local-verification)   |
 | [ ]  | [M0-04](#m0-04-run-ci-on-github-actions)                    | 03                  | `ci/github-actions`          | [PR and main checks](adr/0004-github-actions.md#verification)                                    |
-| [ ]  | [M0-05](#m0-05-build-the-benchmark-harness)                 | 01, 02              | `chore/benchmark`            | [Versioned k6 workload and collector](adr/0005-redirect-benchmark.md)                            |
-| [ ]  | [M0-06](#m0-06-record-baseline-a)                           | 05                  | `docs/performance-baseline`  | Reproducible Baseline A report                                                                   |
+| [x]  | [M0-05](#m0-05-build-the-benchmark-harness)                 | 01, 02              | `chore/benchmark`            | [Versioned k6 workload and collector](adr/0005-redirect-benchmark.md)                            |
+| [ ]  | [M0-06](#m0-06-record-baseline-a)                           | 05                  | `docs/performance-baseline`  | [Baseline A](benchmarks/baseline-a.md) and [manifest](benchmarks/baseline-a-environment.md)      |
 | [ ]  | [M0-07](#m0-07-align-the-project-documentation)             | 01–06               | `docs/project-alignment`     | Verified contributor and operator instructions                                                   |
 
 ## Starting conditions
@@ -300,6 +301,6 @@ Attach a revision and evidence link to each item before starting the M1 review.
 - [ ] The same-link HTTP transcript passes, including destination checks and the 403 observation.
 - [ ] Both Go services and the frozen-dependency SPA build pass. Both Compose files validate.
 - [ ] A real pull request and main push pass the required GitHub Actions jobs.
-- [ ] A valid Baseline A report references the workload, clean revision, environment and accounting evidence.
+- [x] [Baseline A](benchmarks/baseline-a.md) records the workload, clean `cb4f99a` revision, environment and accounting evidence.
 - [ ] Every known defect has a reproduction or observation, impact and assigned milestone. No core flow is blocked.
 - [ ] Contributor and operator documentation matches verified behavior and links to the results.
