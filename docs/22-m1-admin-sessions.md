@@ -1,6 +1,6 @@
 # M1 · Admin sessions
 
-**Status** — Design agreed against `adddd72`. M1-01 awaits verification on a committed revision.
+**Status** — Design agreed against `adddd72`. M1-01 passed local acceptance at `1bf5d59`.
 The remaining tasks and the final milestone checks are pending.
 [M0 acceptance](21-m0-verification.md#acceptance-review) established a reproducible backend.
 M1 must demonstrate a working browser session, including what happens when two requests
@@ -149,7 +149,7 @@ deployment until the API, SPA, examples and tests agree. New commands below are 
 
 | Done | Task                                                                 | Depends on | Local evidence                           |
 | ---- | -------------------------------------------------------------------- | ---------- | ---------------------------------------- |
-| [ ]  | [M1-01 · Startup](#m1-01-reject-invalid-configuration)               | M0         | [Local results](#m1-01-local-results)    |
+| [x]  | [M1-01 · Startup](#m1-01-reject-invalid-configuration)               | M0         | [`1bf5d59`](#m1-01-local-results)        |
 | [ ]  | [M1-02 · Schema](#m1-02-review-and-migrate-session-storage)          | 01         | Upgrade and reversal on disposable data  |
 | [ ]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | Concurrent transaction outcomes          |
 | [ ]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | HTTP contract and failure cases          |
@@ -191,17 +191,14 @@ one listener accepted a connection for each invalid configuration (short secret,
 zero TTL, negative TTL and empty salt). Both entry points already called the shared
 validator before constructing services. The fix leaves `conf.MustLoad` intact.
 
-**Working tree** — The [startup regression](12-testing-strategy.md#startup-validation)
+**Accepted at `1bf5d59`** — The [startup regression](12-testing-strategy.md#startup-validation)
 also covered zero and negative values for both API quotas. All eight invalid processes
 exited with status 1, emitted one field-only `logx` error on stderr and accepted no
 sampled connections. The valid pair passed readiness and both health counters.
-`make check` and `make test-race` passed (141 tests, 131 subtests). `make test-integration`
-passed (34 integration tests, 41 subtests). No labeled containers remained, the volume
-inventory was unchanged and both Compose configurations passed validation.
-
-**Acceptance pending** — Rerun `make check` and `make test-integration` on the clean
-implementation commit. Record its SHA and sanitized results here before checking
-the tracker and exit checklist.
+On the clean commit, `make check` passed (141 tests, 131 subtests) and
+`make test-integration` passed (34 integration tests, 41 subtests). No labeled
+containers remained and the volume inventory was unchanged. Pre-commit checks
+also passed `make test-race`, the targeted startup race test and both Compose checks.
 
 ### M1-02 Review and migrate session storage
 
@@ -430,7 +427,7 @@ sanitized counts. Do not save token values, screenshots or request bodies.
 Attach a revision and a sanitized evidence link to every item. Keep simulation results,
 real backend results and manual browser observations separate.
 
-- [ ] API and RPC reject invalid configuration before listening and pass [valid controls](#m1-01-local-results).
+- [x] API and RPC reject invalid configuration before listening and pass [valid controls at `1bf5d59`](#m1-01-local-results).
 - [ ] The reviewed schema survives install, upgrade and reversal on disposable data.
 - [ ] Concurrent refresh yields at most one issuance. Confirmed replay ends only its session.
 - [ ] Login, refresh, logout and password races preserve the revocation boundary and owner status.
