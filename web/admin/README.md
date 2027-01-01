@@ -51,11 +51,13 @@ Open `http://localhost:5173`. The dev server requires this port to match the
 Use a modern browser with site storage, Web Locks and BroadcastChannel.
 The application calls `/api/admin` on the same origin. The API sets an
 HttpOnly cookie and returns an access token that stays in memory. Login,
-recovery and logout use a separate client without Bearer interceptors.
+recovery, logout and password changes use a separate client. Only the
+password change sends a Bearer token on that client.
 
 One tab rotates at a time. Tabs share the new access token through
 BroadcastChannel. Local storage holds only non-secret coordination IDs,
-a phase, an optional public pause reason and a pending logout flag. The
+a phase, an optional public status code and pending flags for logout and
+password changes. The
 client uses the HTTP `Date` header when present to account for device clock
 skew. The server enforces all deadlines. Losing a rotation response
 requires a fresh login. When sign-out fails, reconnect or retry sign-out
@@ -65,6 +67,17 @@ not count as foreground activity.
 Only `401 ACCESS_EXPIRED` triggers renewal on a protected request.
 Queries can run once more. Check the latest state before resubmitting
 a write. Signs of temporary failure hide the protected page until recovery.
+
+### Changing the owner password
+
+Choose **Change password** above the sidebar footer. Enter the current
+password and the new password twice. The new password has a 72-byte limit.
+An incorrect current password keeps the session open. A successful change
+signs out every tab and revokes other devices at their next authorization
+check. If the result is uncertain, sign in with the new password first,
+then try the previous one if needed. The app never repeats the change.
+
+### Verification
 
 Run `make web-test-session` at the repository root for the
 [deterministic checks](../../docs/12-testing-strategy.md#frontend-session-tests).

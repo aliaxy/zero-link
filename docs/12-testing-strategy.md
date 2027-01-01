@@ -226,9 +226,12 @@ replay per query and no replayed writes. Test delayed responses and broadcasts
 across login and logout, confirmed and uncertain errors, pending logout across
 reloads and both expiry deadlines.
 
-The jsdom cases exercise the Element Plus login form, Vue routing, storage
-and protected view removal.
-They cannot demonstrate browser enforcement of cookie attributes, request
+The jsdom cases exercise the Element Plus login form, password dialog, Vue
+routing, storage and protected view removal. Test a rejected current password,
+a single submission, late refresh messages and credential verification after
+an uncertain result. The isolated HTTP `TestPasswordRevokesSessions` separately
+checks both devices and login with the old and replacement passwords.
+These tests cannot demonstrate browser enforcement of cookie attributes, request
 origins or native cross-tab scheduling. Keep the [M1 browser rehearsal](22-m1-admin-sessions.md#local-browser-acceptance)
 separate. M1-07 adds the required CI check.
 

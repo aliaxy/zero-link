@@ -7,7 +7,7 @@ import App from '@/App.vue'
 import { createAdminRouter, destination } from '@/router'
 import { browserSession } from '@/stores/browser'
 import { defineAuthStore } from '@/stores/auth'
-import { browser, deferred, invalid, ok, session } from './harness'
+import { browser, deferred, invalid, ok, passwordFields, session } from './harness'
 
 vi.mock('@/components/AppLayout.vue', () => ({ default: { render: () => 'Private data' } }))
 vi.mock('@/views/LinksView.vue', () => ({ default: { render: () => 'Links' } }))
@@ -100,19 +100,42 @@ it.each(['locks', 'channel'])('removes legacy values and blocks recovery without
   store.$dispose()
 })
 
-it('never stores grants or owner details in real web storage', async () => {
+function stubSessionPrimitives() {
   vi.stubGlobal('navigator', { locks: { request: (_, work) => Promise.resolve().then(work) } })
   vi.stubGlobal('BroadcastChannel', class { postMessage() {} close() {} })
+}
+
+it('only persists a flag while the password change is in flight', async () => {
+  stubSessionPrimitives()
+  const result = deferred()
+  const store = defineAuthStore(browserSession, {
+    refresh: async () => session().data,
+    changePassword: () => result.promise,
+  })(createPinia())
+  await store.start()
+  const changing = store.changePassword(passwordFields)
+  await vi.waitFor(() => expect(localStorage.getItem('zl_pending_password') === '1').toBe(true))
+  const exposed = Object.values(passwordFields()).some((value) => JSON.stringify(localStorage).includes(value))
+  expect(exposed).toBe(false)
+  result.resolve()
+  await changing
+  expect(localStorage.getItem('zl_pending_password') === null).toBe(true)
+  expect(store.reason).toBe('PASSWORD_CHANGED')
+  store.$dispose()
+})
+
+it('never stores grants or owner details in real web storage', async () => {
+  stubSessionPrimitives()
   const store = defineAuthStore(browserSession, {
     refresh: async () => session().data,
     logout: async () => { throw new Error('offline') },
   })(createPinia())
   await store.start()
   expect(store.isLoggedIn).toBe(true)
-  expect(JSON.stringify(localStorage)).not.toMatch(/test-access|username|owner/)
+  expect(/test-access|username|owner/.test(JSON.stringify(localStorage))).toBe(false)
   await store.logout()
   expect(localStorage.getItem('zl_pending_logout')).toBe('1')
-  expect(JSON.stringify(localStorage)).not.toMatch(/test-access|username|owner/)
+  expect(/test-access|username|owner/.test(JSON.stringify(localStorage))).toBe(false)
   store.$dispose()
 })
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { after, browser, deferred, deny, expired, invalid, ok, session, signedIn } from './harness'
+import { after, browser, deferred, deny, expired, invalid, ok, passwordFields, session, signedIn } from './harness'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -74,7 +74,7 @@ it.each([[403, 'CURRENT_PASSWORD_INVALID'], [401, 'INVALID_CREDENTIALS'], [429, 
   'keeps the current login without recursive renewal for %s %s', async (status, code) => {
     const { group, tabs: [a] } = await signedIn()
     group.respond = () => deny(status, code)
-    await expect(a.http.patch('/admin/password', {})).rejects.toMatchObject({ code })
+    await expect(a.store.changePassword(passwordFields)).rejects.toMatchObject({ code })
     expect(group.count('/admin/refresh')).toBe(0)
     expect(a.store.isLoggedIn).toBe(true)
   },
@@ -286,7 +286,7 @@ it.each([-300000, 960000])('uses the response Date despite device clock skew of 
   expect(tabs.every((tab) => !tab.store.isLoggedIn)).toBe(true)
 })
 
-it('accepts the link, deletion, password and statistics success envelopes', async () => {
+it('accepts the link, deletion and statistics success envelopes', async () => {
   const { group, tabs: [a] } = await signedIn()
   group.respond = () => ok({ id: 1 })
   await expect(a.http.post('/admin/links')).resolves.toEqual({ id: 1 })
@@ -295,7 +295,5 @@ it('accepts the link, deletion, password and statistics success envelopes', asyn
   await expect(a.http.get('/admin/links/1/stats')).resolves.toEqual({ pv: 1 })
   group.respond = () => ok({ id: 1, deleted: true })
   await expect(a.http.delete('/admin/links/1')).resolves.toMatchObject({ deleted: true })
-  group.respond = () => ok()
-  await expect(a.http.patch('/admin/password')).resolves.toMatchObject({ code: 'OK' })
   expect(a.notifications).toHaveLength(0)
 })

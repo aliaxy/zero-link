@@ -42,6 +42,7 @@ export function browser() {
   const delayed = []
   const shared = {
     pending: false,
+    changing: false,
     marker: null,
     hold: false,
     calls: [],
@@ -61,6 +62,8 @@ export function browser() {
         return job
       },
       pending: () => shared.pending,
+      changingPassword: () => shared.changing,
+      markPasswordChange: (value) => { shared.changing = value },
       markPending: (value) => { shared.pending = value },
       read: () => shared.marker,
       write: (value) => { shared.marker = value },
@@ -91,7 +94,7 @@ export function browser() {
         replay: !!config.replayed,
       }
       shared.calls.push(call)
-      const result = await shared.respond(call, config.headers.get('Authorization'))
+      const result = await shared.respond(call, config.headers.get('Authorization'), config.data)
       if (!result) throw Object.assign(new Error('offline'), { config })
       if (result.status >= 400) throw { config, response: result }
       return { ...result, config }
@@ -105,6 +108,10 @@ export function browser() {
     return { store, http, notifications, pinia, events }
   }
   return Object.assign(shared, { tab })
+}
+
+export function passwordFields() {
+  return { current: 'fixture-before', replacement: 'fixture-after' }
 }
 
 export async function signedIn(count = 1) {

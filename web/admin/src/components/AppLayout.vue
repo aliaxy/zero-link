@@ -12,6 +12,10 @@
         </router-link>
       </nav>
 
+      <button type="button" class="nav-item password-btn" @click="passwordOpen = true">
+        <el-icon><Key /></el-icon>
+        Change password
+      </button>
       <div class="sidebar-footer">
         <div class="user-info">
           <span class="username">{{ auth.admin?.username }}</span>
@@ -30,13 +34,18 @@
         </transition>
       </router-view>
     </main>
+    <PasswordDialog v-model="passwordOpen" />
   </div>
 </template>
 
 <script setup>
+import { ref } from 'vue'
+import { Key } from '@element-plus/icons-vue'
+import PasswordDialog from './PasswordDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
+const passwordOpen = ref(false)
 </script>
 
 <style scoped>
@@ -108,6 +117,14 @@ const auth = useAuthStore()
 
 .nav-item .el-icon {
   font-size: 16px;
+}
+
+.password-btn {
+  margin: 0 10px 10px;
+  background: transparent;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
 }
 
 .sidebar-footer {

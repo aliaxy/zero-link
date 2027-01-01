@@ -31,9 +31,9 @@ export function defineAuthStore(platform = browserSession, api = createSessionAp
       peerReady?.()
     }
 
-    function mark(kind, session = env.id(), pauseReason) {
+    function mark(kind, session = env.id(), publicReason) {
       const marker = { kind, epoch: session, rev: env.id() }
-      if (pauseReason) marker.reason = pauseReason
+      if (publicReason) marker.reason = publicReason
       env.write(marker)
       return marker
     }
@@ -62,16 +62,31 @@ export function defineAuthStore(platform = browserSession, api = createSessionAp
     }
 
     function sync() {
+      if (env.changingPassword()) void env.lock(checkInterruptedChange)
       if (env.pending()) return hide('pending-logout')
       const marker = env.read()
       if (!marker || marker.kind === 'out' || marker.kind === 'blocked') {
-        return hide('signed-out', marker?.kind === 'blocked' ? 'OUTCOME_UNKNOWN' : '')
+        const fallback = marker?.kind === 'blocked' ? 'OUTCOME_UNKNOWN' : ''
+        return hide('signed-out', marker?.reason ?? fallback)
       }
       if (marker.kind === 'paused') {
         knownEpoch = marker.epoch
         return hide('temporary-failure', marker.reason)
       }
       if (grant && marker.epoch !== grant.epoch) hide('signed-out')
+    }
+
+    // The flag survives a closing tab, even if a concurrent request pauses
+    // the session. Once the lock is free there is no PATCH left to await.
+    function checkInterruptedChange() {
+      if (env.changingPassword()) finishPasswordChange('PASSWORD_UNCERTAIN')
+    }
+
+    function withSessionLock(work) {
+      return env.lock(() => {
+        checkInterruptedChange()
+        return work()
+      })
     }
 
     function share() {
@@ -202,7 +217,7 @@ export function defineAuthStore(platform = browserSession, api = createSessionAp
     async function login(username, password) {
       if (!env || phase.value !== 'signed-out' || env.pending()) throw stale()
       const before = env.read()
-      return env.lock(async () => {
+      return withSessionLock(async () => {
         if (env.pending() || !matches(before, env.read()) || changedLogin(before)) throw stale()
         await exchange(() => api.login(username, password))
       })
@@ -212,7 +227,7 @@ export function defineAuthStore(platform = browserSession, api = createSessionAp
       if (rotation && rotation.epoch === request?.epoch) return rotation.promise
       const before = request ?? env.read()
       const flight = { epoch: request?.epoch }
-      flight.promise = env.lock(async () => {
+      flight.promise = withSessionLock(async () => {
         if (env.pending()) { sync(); throw stale() }
         const current = env.read()
         if (request && current?.epoch !== request.epoch) throw stale()
@@ -238,6 +253,49 @@ export function defineAuthStore(platform = browserSession, api = createSessionAp
       return flight.promise
     }
 
+    function finishPasswordChange(code) {
+      mark(code === 'PASSWORD_CHANGED' ? 'out' : 'blocked', env.id(), code)
+      env.markPasswordChange(false)
+      sync()
+      env.send({ type: 'sync' })
+    }
+
+    // A successful PATCH clears the same cookie used by login and rotation.
+    // Read the form only after obtaining the lock. Pinia never receives password arguments.
+    async function changePassword(readForm) {
+      const original = authorize()
+      let expired
+      await withSessionLock(async () => {
+        const request = authorize()
+        if (request.epoch !== original.epoch || !sameRevision(request)) throw stale()
+        const fields = readForm()
+        env.markPasswordChange(true)
+        try {
+          await api.changePassword(request.token, fields)
+        } catch (error) {
+          if (error.code === 'OUTCOME_UNKNOWN') {
+            finishPasswordChange('PASSWORD_UNCERTAIN')
+            throw error
+          }
+          env.markPasswordChange(false)
+          if (!sameRevision(request)) throw stale()
+          recordActivity(request, error.idle)
+          if (error.status === 401 && error.code === 'ACCESS_EXPIRED') {
+            expired = request
+            return
+          }
+          rejectRequest(request, error)
+          throw error
+        }
+        finishPasswordChange('PASSWORD_CHANGED')
+      })
+      // Renewal also needs the lock. Only the owner can submit the form again.
+      if (expired) {
+        await renew(expired)
+        throw new SessionError('RETRY_WRITE')
+      }
+    }
+
     function logout() {
       if (!env) return
       if (!env.pending() && changedLogin(env.read())) return
@@ -249,13 +307,14 @@ export function defineAuthStore(platform = browserSession, api = createSessionAp
 
     function finishLogout() {
       if (logoutTask) return logoutTask
-      logoutTask = env.lock(async () => {
+      logoutTask = withSessionLock(async () => {
         if (!env.pending()) return sync()
         try {
           await api.logout()
-          mark('out')
+          const warning = env.read()?.reason === 'PASSWORD_UNCERTAIN' ? 'PASSWORD_UNCERTAIN' : ''
+          mark('out', env.id(), warning)
           env.markPending(false)
-          hide('signed-out')
+          hide('signed-out', warning)
           env.send({ type: 'sync' })
         } catch {
           hide('pending-logout', 'LOGOUT_UNCONFIRMED')
@@ -298,7 +357,7 @@ export function defineAuthStore(platform = browserSession, api = createSessionAp
     })
 
     return {
-      phase, reason, admin, epoch, isLoggedIn, start, login, logout, retry: () => recover(true),
+      phase, reason, admin, epoch, isLoggedIn, start, login, logout, changePassword, retry: () => recover(true),
       authorize, isCurrent, sameRevision, renew, recordActivity, rejectRequest,
       setProfileCheck: (check) => { checkProfile = check },
     }
