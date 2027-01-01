@@ -109,5 +109,6 @@ be corrected before review.
 5. Squash after review, passing checks and confirmation. Verify the separate push run on
    `main` and the merged revision before deleting the task branch. Leave branch protection unchanged.
 
-The [M0 verification record](21-m0-verification.md) distinguishes local checks, the observed
-push run and the pending PR run. A local fast-forward produces no PR event.
+The [M0 verification record](21-m0-verification.md#hosted-checks) links both runs for
+[PR #1](https://github.com/aliaxy/zero-link/pull/1). That PR used Rebase and merge by explicit
+request. Squash remains the default for subsequent tasks.

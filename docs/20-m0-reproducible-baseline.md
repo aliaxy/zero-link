@@ -1,10 +1,15 @@
 # M0 · Reproducible engineering baseline
 
-**Status** — Planned against `ed37de4`. M0-01 merged in `3cc82d2`, M0-02 in `4eb606d`
-and M0-03 in `6c85869`. M0-04 merged in `b4688c7`. The main push passed all six jobs.
-PR verification is pending. M0-05 merged locally in `cb4f99a` and supplied the clean
-[Baseline A](benchmarks/baseline-a.md) revision. M0-06 merged locally in `56999ce`.
-See [M0-07 verification](21-m0-verification.md) for local results and remaining gaps.
+**Status** — Accepted on 2027-01-01 UTC at `66e5cb1`. All seven tasks and the
+[exit checklist](#exit-checklist) passed. See the [verification record](21-m0-verification.md)
+for the scope of acceptance and the remaining defects.
+
+Planning started at `ed37de4`. M0-01 merged in `3cc82d2`, M0-02 in `4eb606d`,
+M0-03 in `6c85869` and M0-04 in `b4688c7`. M0-05 supplied the clean `cb4f99a`
+revision for [Baseline A](benchmarks/baseline-a.md). M0-06 recorded it in `56999ce`.
+M0-07 merged via [PR #1](https://github.com/aliaxy/zero-link/pull/1) in `66e5cb1`
+and verified [both CI triggers](21-m0-verification.md#hosted-checks).
+
 The commands below describe the intended result of each task.
 See the [delivery plan](19-evolution-implementation-plan.md)
 for workflow and later milestones, and the [design notes](18-optimization-and-agent-evolution.md)
@@ -25,10 +30,10 @@ and a link to the sanitized evidence. Each row is a separate task branch.
 | [x]  | [M0-01](#m0-01-isolate-the-stores)                          | Existing migrations | `feat/integration-isolation` | [Disposable stores and local verification](adr/0001-isolated-test-stores.md#evidence-and-review) |
 | [x]  | [M0-02](#m0-02-repair-the-integration-runner)               | 01                  | `fix/integration-contracts`  | [Compiled services and runner evidence](adr/0002-integration-runner.md)                          |
 | [x]  | [M0-03](#m0-03-verify-the-business-flow-and-test-execution) | 02                  | `chore/integration-runner`   | [One-link transcript and test execution checks](adr/0003-test-execution.md#local-verification)   |
-| [ ]  | [M0-04](#m0-04-run-ci-on-github-actions)                    | 03                  | `ci/github-actions`          | [PR and main checks](adr/0004-github-actions.md#verification)                                    |
+| [x]  | [M0-04](#m0-04-run-ci-on-github-actions)                    | 03                  | `ci/github-actions`          | [PR and main checks](adr/0004-github-actions.md#verification)                                    |
 | [x]  | [M0-05](#m0-05-build-the-benchmark-harness)                 | 01, 02              | `chore/benchmark`            | [Versioned k6 workload and collector](adr/0005-redirect-benchmark.md)                            |
 | [x]  | [M0-06](#m0-06-record-baseline-a)                           | 05                  | `docs/performance-baseline`  | [Baseline A](benchmarks/baseline-a.md) and [manifest](benchmarks/baseline-a-environment.md)      |
-| [ ]  | [M0-07](#m0-07-align-the-project-documentation)             | 01–06               | `docs/project-alignment`     | [Contributor and operator verification](21-m0-verification.md)                                   |
+| [x]  | [M0-07](#m0-07-align-the-project-documentation)             | 01–06               | `docs/project-alignment`     | [Contributor and operator verification](21-m0-verification.md)                                   |
 
 ## Starting conditions
 
@@ -303,10 +308,10 @@ Attach a revision and evidence link to each item before starting the M1 review.
   [benchmark isolation](benchmarks/baseline-a-environment.md) at `cb4f99a` used separate stores and service configs.
 - [x] The [same-link transcript](21-m0-verification.md#isolated-http-runs) at `56999ce` verified destinations and the 403 observation.
 - [x] Both services, frozen SPA and [Compose checks](21-m0-verification.md#clean-checkout) passed at `56999ce`.
-- [ ] Verify a real PR and its subsequent main push. Only the [earlier main push](adr/0004-github-actions.md#verification)
-  at `b4688c7` has hosted evidence.
+- [x] [PR #1 and the subsequent main push](21-m0-verification.md#hosted-checks) passed all six jobs on
+  the PR test merge and the merged `66e5cb1` revision.
 - [x] [Baseline A](benchmarks/baseline-a.md) records the workload, clean `cb4f99a` revision, environment and accounting evidence.
-- [ ] Every [known defect](21-m0-verification.md#known-limitations) at `56999ce` has a reproduction or
-  observation, impact and assigned milestone. No core flow is blocked.
-- [ ] Contributor and operator documentation matches verified behavior and links to the
-  [results](21-m0-verification.md). Record the reviewed, merged revision.
+- [x] [Known defects](21-m0-verification.md#known-limitations) at `66e5cb1` have observations,
+  impact and milestone assignments. The [isolated backend flow](21-m0-verification.md#acceptance-review) passed.
+- [x] Contributor and operator instructions at `66e5cb1` reflect the [verified commands and examples](21-m0-verification.md)
+  and distinguish build checks from runtime limitations.
