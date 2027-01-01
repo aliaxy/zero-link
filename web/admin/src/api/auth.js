@@ -16,7 +16,16 @@ export function failure(error) {
   return new SessionError(typeof code === 'string' ? code : 'NETWORK_ERROR', response?.status)
 }
 
-// No Bearer interceptor on these routes. The browser supplies Origin and manages the cookie.
+// Only a recognized status and public code prove the server rejected the change.
+const passwordRejections = {
+  400: ['INVALID_ARGUMENT', 'BAD_REQUEST'],
+  401: ['ACCESS_EXPIRED', 'SESSION_INVALID', 'UNAUTHENTICATED', 'INVALID_CREDENTIALS'],
+  403: ['CURRENT_PASSWORD_INVALID'],
+  429: ['RATE_LIMITED'],
+  503: ['SERVICE_UNAVAILABLE'],
+}
+
+// Cookie mutations use a separate transport so a failed mutation cannot replay itself.
 export function createSessionApi(client = axios.create({ baseURL: '/api', timeout: 10000 })) {
   async function post(path, body) {
     try {
@@ -30,7 +39,24 @@ export function createSessionApi(client = axios.create({ baseURL: '/api', timeou
     }
   }
 
+  async function changePassword(token, { current, replacement }) {
+    try {
+      const response = await client.patch('/admin/password', {
+        old_password: current, new_password: replacement,
+      }, { headers: { Authorization: 'Bearer ' + token, 'X-Zero-Link-Activity': 'foreground' } })
+      if (response.status !== 200 || response.data?.code !== 'OK') {
+        throw new SessionError('OUTCOME_UNKNOWN')
+      }
+    } catch (cause) {
+      const error = failure(cause)
+      if (!passwordRejections[error.status]?.includes(error.code)) throw new SessionError('OUTCOME_UNKNOWN')
+      error.idle = cause.response?.headers?.['x-zero-link-idle-expires-at']
+      throw error
+    }
+  }
+
   return {
+    changePassword,
     login: (username, password) => post('/admin/login', { username, password }),
     refresh: () => post('/admin/refresh'),
     logout: () => post('/admin/logout'),

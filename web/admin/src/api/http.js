@@ -6,7 +6,6 @@ const http = axios.create({ baseURL: '/api', timeout: 10000 })
 const messages = {
   RETRY_WRITE: 'Session renewed. Review your changes and submit again.',
   ACCESS_EXPIRED: 'Access expired again. Please retry.',
-  CURRENT_PASSWORD_INVALID: 'The current password is incorrect.',
   RATE_LIMITED: 'Too many requests. Try again later.',
   INVALID_ARGUMENT: 'Check the supplied values.',
   CONFLICT: 'This value is already in use.',
@@ -19,7 +18,6 @@ function validSuccess({ config, status, data }) {
   const stats = config.method === 'get' && config.url.endsWith('/stats')
   if (data?.code !== (stats ? 'SUCCESS' : 'OK')) return false
   if (config.method === 'get') return data.data != null
-  if (config.url === '/admin/password') return true
   return Number.isSafeInteger(data.data?.id) && data.data.id > 0
     && (config.method !== 'delete' || data.data.deleted === true)
 }
@@ -27,7 +25,7 @@ function validSuccess({ config, status, data }) {
 export function installSession(client, auth, notify) {
   auth.setProfileCheck(() => client.get('/admin/profile'))
   client.interceptors.request.use((config) => {
-    if (!config.url.startsWith('/admin/') || config.baseURL !== '/api') {
+    if (!config.url.startsWith('/admin/') || config.baseURL !== '/api' || config.url === '/admin/password') {
       throw new SessionError('INVALID_TARGET')
     }
     const { token, epoch, rev } = auth.authorize()

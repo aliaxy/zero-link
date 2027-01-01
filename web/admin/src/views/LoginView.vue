@@ -36,6 +36,12 @@
         </el-form-item>
 
         <p v-if="message" class="login-error" role="alert">{{ message }}</p>
+        <p v-else-if="auth.reason === 'PASSWORD_CHANGED'" class="login-notice" role="status">
+          Password changed. Sign in again with your new password.
+        </p>
+        <p v-else-if="auth.reason === 'PASSWORD_UNCERTAIN'" class="login-error" role="alert">
+          We couldn’t confirm the change. Try signing in with your new password, then your previous one if needed.
+        </p>
         <el-button
           type="primary"
           size="large"
@@ -91,6 +97,12 @@ async function handleLogin() {
 </script>
 
 <style scoped>
+.login-notice {
+  color: var(--color-label);
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
 .login-error {
   color: var(--color-destructive);
   font-size: 14px;

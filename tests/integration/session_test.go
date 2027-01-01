@@ -210,6 +210,9 @@ func TestPasswordRevokesSessions(t *testing.T) {
 	assertSessionLost(t, token)
 	assertSessionLost(t, second)
 	assertCode(t, cookiePost(t, other, "/admin/refresh"), 401, "SESSION_INVALID")
+	assertCode(t, doRequest(t, http.MethodPost, "/admin/login", map[string]string{
+		"username": owner, "password": testAdminPassword,
+	}, ""), 401, "INVALID_CREDENTIALS")
 	doLogin(t, owner, replacement)
 }
 
