@@ -52,11 +52,35 @@ in local YAML files, override their probes in `devenv.local.nix` as well.
 
 ### Maintaining the environment
 
-`devenv.yaml` pins the nixpkgs revision. Keep `devenv.lock` in version control.
-For a toolchain upgrade, change the revision, run `devenv update` and verify the
-tools again. For optional local packages, copy `devenv.local.nix.example` to
+`devenv.yaml` tracks `nixpkgs-unstable`. Commit `devenv.lock` to pin the exact
+revision used by the team. The Go module uses the default Go package from this
+revision. To upgrade, run `devenv update nixpkgs`, then check `go version` in
+a fresh shell. Keep `go.mod` and both service Dockerfile builders aligned with
+that version. Verify the frontend build too, since Node.js and pnpm share the
+same nixpkgs input.
+
+For optional local packages, copy `devenv.local.nix.example` to
 `devenv.local.nix`. Keep credentials in the ignored local files listed below.
 The Makefile continues to load `.env.local` at runtime.
+
+### Checking Go vulnerabilities
+
+`make check` runs `make vulncheck` without Docker. It checks the module including
+tests with the `integration,bench` tags and separately checks the Linux health
+probe. Run `make vulncheck-probe` to check just the probe. Both scans require
+access to the Go vulnerability database.
+
+The RPC builder compiles the probe from the root module. Update it with
+`go get -tool github.com/grpc-ecosystem/grpc-health-probe@<version>`, then run
+`go mod tidy` and review the shared gRPC dependencies. A versioned `go install`
+would bypass the repository's module graph.
+
+Run `make vulncheck-images` with Docker Buildx to scan the Go executables
+in the final API and RPC stages, including `/bin/grpc-health-probe`. The
+`make compose-check` target requires this image scan. The scan exports temporary
+files without starting services or validating Compose configuration.
+A failed build, missing executable, scanner error or finding fails the check.
+The scan covers the current builder platform and excludes Alpine system packages.
 
 ## Local Files
 

@@ -57,12 +57,10 @@ func (m *TokenManager) Create(subject AdminSubject) (string, time.Time, error) {
 	now := m.now().UTC()
 	expiresAt := now.Add(m.ttl)
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims{
-		AdminID:  subject.ID,
-		Username: subject.Username,
-		RegisteredClaims: jwt.RegisteredClaims{
-			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(expiresAt),
-		},
+		AdminID:   subject.ID,
+		Username:  subject.Username,
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(expiresAt),
 	})
 
 	signed, err := token.SignedString(m.secret)

@@ -53,12 +53,31 @@ run-rpc:
 check: lint
 	buf lint
 	$(MAKE) test
+	$(MAKE) vulncheck
+
+vulncheck:
+	$(GO_ENV) GOFLAGS=-tags= $(call ci_phase,govulncheck) govulncheck -test -tags=integration,bench ./...
 
 test:
 	@$(GO_ENV) sh tests/verify.sh unit ./...
 
 test-race:
 	@$(GO_ENV) sh tests/verify.sh race -race ./...
+
+.PHONY: vulncheck vulncheck-probe vulncheck-images compose-check
+# The tool is outside ./... even though its version is locked in go.mod.
+vulncheck: vulncheck-probe
+
+vulncheck-probe:
+	$(GO_ENV) GOFLAGS=-tags= GOOS=linux CGO_ENABLED=0 $(call ci_phase,govulncheck) govulncheck github.com/grpc-ecosystem/grpc-health-probe
+
+# Keep the Quality job Docker-free. The Compose job checks the actual runtime files.
+compose-check: vulncheck-images
+
+vulncheck-images:
+	$(call ci_phase,shellcheck) shellcheck tests/scan-images.sh tests/scan-images_test.sh
+	$(call ci_phase,runner-tests) sh tests/scan-images_test.sh
+	sh tests/scan-images.sh
 
 # Leave room for cold builds, pulls and teardown. The runner bounds each phase separately.
 # The store tests acquire five pairs in sequence. Each debug hold adds up to 5m.

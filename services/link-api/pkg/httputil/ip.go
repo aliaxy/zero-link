@@ -22,10 +22,8 @@ func ExtractClientIP(r *http.Request, trustedProxies []string) string {
 }
 
 func directIP(remoteAddr string) string {
-	if idx := strings.LastIndex(remoteAddr, ":"); idx != -1 {
-		return remoteAddr[:idx]
-	}
-	return remoteAddr
+	ip, _, _ := strings.CutLast(remoteAddr, ":")
+	return ip
 }
 
 func isTrustedProxy(ip string, proxies []string) bool {

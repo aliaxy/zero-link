@@ -348,7 +348,7 @@ Stage 9 full Docker Compose deployment is complete.
 
 Completed:
 
-- `services/link-api/Dockerfile` — multi-stage build (`golang:1.26-alpine` builder, `alpine:3.21` runtime),
+- `services/link-api/Dockerfile` — multi-stage build (Go Alpine builder matching `go.mod`, `alpine:3.21` runtime),
   `CGO_ENABLED=0`, non-root `appuser`, exposes 8080 and 9100.
 - `services/link-rpc/Dockerfile` — same pattern, exposes 9090 and 9101.
 - `etc/link-api.compose.yaml` — `Host: 0.0.0.0`, `Prometheus.Host: 0.0.0.0`, `Mode: console`, `Encoding: json`, all
