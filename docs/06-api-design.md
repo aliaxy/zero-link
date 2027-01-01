@@ -60,8 +60,8 @@ Administrator authentication uses a dual-token scheme:
 Configuration fields:
 
 - `Auth.Secret`: signing secret for access JWTs. Supply at least 32 characters.
-  Check the [startup enforcement gap](08-security-design.md#startup-config-validation).
-- `Auth.TokenTTLSeconds`: access token lifetime in seconds.
+  See [startup validation](08-security-design.md#startup-config-validation).
+- `Auth.TokenTTLSeconds` sets the access token lifetime in seconds and must be positive.
 
 Configuration rules:
 

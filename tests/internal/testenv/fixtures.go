@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"unicode/utf8"
 )
 
 const localHost = "127.0.0.1"
@@ -151,8 +152,13 @@ func (f fixtures) validate(s *Stores, p ports) error {
 	if f.api.Middlewares.Log || f.api.LinkRPC.Middlewares.Duration || f.rpc.Middlewares.Stat {
 		return errors.New("request content logging enabled")
 	}
-	if len(f.api.Auth.Secret) < 32 || f.rpc.Analytics.IPSalt == "" || f.api.RateLimit.TrustedProxies == nil {
+	if utf8.RuneCountInString(f.api.Auth.Secret) < 32 || f.api.Auth.TokenTTLSeconds <= 0 ||
+		f.rpc.Analytics.IPSalt == "" {
 		return errors.New("invalid authentication or analytics fixture")
+	}
+	limits := f.api.RateLimit
+	if limits.RedirectPerIPPerSecond <= 0 || limits.LoginPerIPPerMinute <= 0 || limits.TrustedProxies == nil {
+		return errors.New("invalid rate limit fixture")
 	}
 	r := f.rpc.Retention
 	if r.VisitEventRetentionDays <= 0 || r.ShortLinkRetentionDays <= 0 ||

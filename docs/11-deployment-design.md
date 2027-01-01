@@ -21,9 +21,9 @@ access **before** startup. From the repository root, create `.env.compose.local`
 once from [.env.compose.example](../.env.compose.example). Replace the example
 database credentials, set a unique `LINK_API_AUTH_SECRET` of at least 32 characters
 and supply a nonempty private `LINK_RPC_IP_SALT`. Keep secrets out of Git.
-Check these values before startup. A [validation error](08-security-design.md#startup-config-validation)
-can leave the API listening. Set `LINK_API_CORS_ORIGIN` to the actual browser origin
-for direct cross-origin calls.
+A [failed configuration check](08-security-design.md#startup-config-validation) stops the
+affected service before it listens. Correct the named field before restarting.
+Set `LINK_API_CORS_ORIGIN` to the actual browser origin for direct cross-origin calls.
 
 Make imports development values from `.env.local` when `CI` is empty. The following
 commands skip that import. Check exported shell variables too, since they can

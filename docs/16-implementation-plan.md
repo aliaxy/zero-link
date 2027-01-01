@@ -300,12 +300,10 @@ trusted peers. See [current client IP handling](08-security-design.md#abuse-prev
 ### Startup Config Validation
 
 - New package `services/link-api/pkg/configvalidator` wraps `go-playground/validator/v10`.
-- Both services call `MustValidate` after `conf.MustLoad`. It checks struct tags
-  and logs validation failures using `logx.Severef`. It can return to the caller
-  after a violation. The token manager no longer validates its own configuration.
-- [ADR 0002](adr/0002-integration-runner.md) records a short secret that did
-  not prevent startup. See the [configuration requirements](08-security-design.md#startup-config-validation)
-  and M1 follow-up.
+- At this stage, both services called `MustValidate` after `conf.MustLoad`.
+  The validator logged tag violations and returned. [ADR 0002](adr/0002-integration-runner.md)
+  records the short-secret reproducer. [M1-01](08-security-design.md#startup-config-validation)
+  changed the shared validator to stop startup before service initialization.
 
 ### Error Handler Improvements
 

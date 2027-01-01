@@ -66,7 +66,9 @@ Discard service output after identifying known failure categories in memory.
 The old 120-second test timeout left little margin for uncached builds and image downloads.
 Go also applies a backup kill timer to the entire test process. The default outer limit is
 20 minutes. With a local debug hold, `make test-integration` allows 65 minutes per package
-for five sequential store acquisitions, holds of up to five minutes each and cleanup.
+for sequential store acquisitions, holds of up to five minutes each and cleanup.
+M0 used five acquisitions in the test helper package. The
+[M1-01 startup test](../12-testing-strategy.md#startup-validation) adds a sixth.
 CI ignores the hold. The shorter phase limits still apply. The test cache is disabled.
 The old successful skip switch was removed when replacing `TestMain` so an inherited
 environment variable cannot bypass these checks.

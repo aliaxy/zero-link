@@ -49,7 +49,7 @@ func TestStackFixtures(t *testing.T) {
 		f.api.Prometheus.Path == f.rpc.Prometheus.Path {
 		t.Error("metrics paths must identify a single service instance")
 	}
-	for name, mutate := range map[string]func(*fixtures){
+	invalid := map[string]func(*fixtures){
 		"http-log":           func(f *fixtures) { f.api.Middlewares.Log = true },
 		"rpc-log":            func(f *fixtures) { f.rpc.Middlewares.Stat = true },
 		"client-log":         func(f *fixtures) { f.api.LinkRPC.Middlewares.Duration = true },
@@ -61,11 +61,15 @@ func TestStackFixtures(t *testing.T) {
 		"rpc-target":         func(f *fixtures) { f.api.LinkRPC.Target = "127.0.0.1:9090" },
 		"metrics-path":       func(f *fixtures) { f.api.Prometheus.Path = "/metrics" },
 		"metrics":            func(f *fixtures) { f.api.Prometheus = f.rpc.Prometheus },
-		"secret":             func(f *fixtures) { f.api.Auth.Secret = "short" },
+		"short-multibyte":    func(f *fixtures) { f.api.Auth.Secret = strings.Repeat("界", 31) },
 		"proxies":            func(f *fixtures) { f.api.RateLimit.TrustedProxies = nil },
 		"retention":          func(f *fixtures) { f.rpc.Retention.CleanupBatchSize = 0 },
 		"filter":             func(f *fixtures) { f.rpc.Cuckoo.Capacity = 0 },
-	} {
+	}
+	for _, tc := range startupRejections {
+		invalid[tc.name] = tc.mutate
+	}
+	for name, mutate := range invalid {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			f := newFixtures(s, p)

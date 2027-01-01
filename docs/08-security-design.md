@@ -29,18 +29,21 @@
 
 ## Startup Config Validation
 
-Both services call `conf.MustLoad` before checking struct tags. Missing
-configuration sections and type mismatches can stop loading. After loading,
-[MustValidate](../services/link-api/pkg/configvalidator/configvalidator.go)
-logs tag validation failures with `logx.Severef` and returns. The API
-[continued listening with a 27-character secret](adr/0002-integration-runner.md)
-during M0-02. A successful readiness probe cannot confirm these settings.
+The [API](../services/link-api/link.go) and [RPC](../services/link-rpc/link.go)
+load configuration with `conf.MustLoad`. Missing sections and type errors retain the
+loader's diagnostics. After loading, [MustValidate](../services/link-api/pkg/configvalidator/configvalidator.go)
+checks the struct tags before either service initializes dependencies or opens listeners.
+A failed tag check uses `logx.Error` to write one JSON error to stderr, then exits with
+status 1. The message names the rejected fields, for example `invalid config: Auth.Secret`.
+It omits configuration values and the stack trace.
 
-Check the following values before starting the services. M1 tracks enforcement.
+- Set `Auth.Secret` to a unique random secret of at least 32 characters.
+- Set `Auth.TokenTTLSeconds` to a positive number of seconds.
+- Supply a nonempty private `Analytics.IPSalt` for link-rpc.
+- Keep both API rate limits positive. The same validator enforces their existing tags.
 
-- `Auth.Secret`: required, minimum 32 characters. Use a unique random secret.
-- `Auth.TokenTTLSeconds`: required, greater than zero.
-- `Analytics.IPSalt` (link-rpc): required and nonempty. Keep the HMAC key private.
+Replace example values even if they satisfy the checks. Passing validation cannot prove
+that a key is private or randomly generated. See the [startup regression test](12-testing-strategy.md#startup-validation).
 
 ## Authorization
 

@@ -172,10 +172,9 @@ See the [evolution design](18-optimization-and-agent-evolution.md) for acceptanc
 
 - **M1 · Startup validation.** [M0-02](adr/0002-integration-runner.md) observed
   the API still listening after logging a 27-character JWT secret validation
-  error. [The validator](../services/link-api/pkg/configvalidator/configvalidator.go)
-  logs and returns. A deployment can pass readiness with a secret below the
-  required minimum. Verify configuration before launch and test rejection before
-  listening in M1. This observation comes from the earlier fixture experiment.
+  error. The M0 validator returned after logging the violation, so readiness
+  could succeed with a short secret. See the subsequent
+  [M1-01 regression test](12-testing-strategy.md#startup-validation).
 - **M1 · Browser sessions.** Compare the [auth store](../web/admin/src/stores/auth.js)
   with [login](../services/link-api/internal/logic/admin/loginlogic.go). Reading
   `data.token` leaves the browser without the returned access JWT. Use the HTTP
