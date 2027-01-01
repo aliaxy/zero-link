@@ -69,16 +69,20 @@ The scanner returned 3 and Make returned 2 after all unit tests passed.
 **Local recovery.** With the same database snapshot, govulncheck 1.11.0 reproduced the
 same 41 IDs on the old code. After the Go 1.27.5 upgrade and dependency fixes in `d6c8384`,
 the module, probe source and all three shipped Go binaries had no findings.
-The local checks for all six jobs passed with both branches combined. M0-05 and M0-06
-will establish the first performance baseline, so no before-and-after comparison is available.
+All six local checks passed with both branches combined. The upgrade predates
+[Baseline A](../benchmarks/baseline-a.md), so its performance effect was not measured.
 
 A Docker socket failure produced a nonzero exit, zero tests and a fixed diagnostic.
 Replaying the summary step with local success and failure reports preserved both outcomes.
 The Darwin host could not build the Linux-specific Nix evaluation dependency.
 
 The [main push for `b4688c7`](https://github.com/aliaxy/zero-link/actions/runs/53125554873)
-passed all six jobs on the hosted runner, including Linux bootstrap. PR verification is pending.
-Record the PR link, job summaries, cache states and timings and inspect each artifact before accepting CI.
+passed all six jobs on the hosted runner, including Linux bootstrap. M0-04 landed by direct
+push. The first real PR came in M0-07, with the same workflow. Both the
+[PR run](https://github.com/aliaxy/zero-link/actions/runs/53137213267) and the
+[push after merge](https://github.com/aliaxy/zero-link/actions/runs/53138147361) passed.
+The [verification record](../21-m0-verification.md#hosted-checks) links each job and records
+setup times, cache states, test counts, coverage and artifact checks.
 
 ## Rollback
 
