@@ -17,6 +17,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 	"github.com/golang-migrate/migrate/v4"
 	migratemysql "github.com/golang-migrate/migrate/v4/database/mysql"
+	"github.com/golang-migrate/migrate/v4/source"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/redis/go-redis/v9"
 )
@@ -104,7 +105,7 @@ func (s *Stores) initialize(ctx context.Context, migrations fs.FS) (err error) {
 	if err := db.QueryRowContext(ctx, "SELECT VERSION()").Scan(&s.MySQLVersion); err != nil {
 		return fmt.Errorf("connect to MySQL: %w", err)
 	}
-	if err := applyMigrations(ctx, migrations, s.MySQL); err != nil {
+	if err := s.withMigrator(ctx, migrations, migrateAll); err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
 	var admin int
@@ -115,14 +116,16 @@ func (s *Stores) initialize(ctx context.Context, migrations fs.FS) (err error) {
 	return ctx.Err()
 }
 
-func applyMigrations(ctx context.Context, migrations fs.FS, app *mysql.Config) (err error) {
-	source, err := iofs.New(migrations, ".")
+func (s *Stores) withMigrator(ctx context.Context, migrations fs.FS,
+	run func(context.Context, *migrate.Migrate, source.Driver) error,
+) (err error) {
+	src, err := iofs.New(migrations, ".")
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, source.Close()) }()
+	defer func() { err = errors.Join(err, src.Close()) }()
 
-	cfg := app.Clone()
+	cfg := s.MySQL.Clone()
 	cfg.MultiStatements = true
 	db, err := sql.Open("mysql", cfg.FormatDSN())
 	if err != nil {
@@ -142,42 +145,48 @@ func applyMigrations(ctx context.Context, migrations fs.FS, app *mysql.Config) (
 	}
 	// WithConnection takes ownership of conn on success. The caller still owns db.
 	defer func() { err = errors.Join(err, driver.Close()) }()
-	m, err := migrate.NewWithInstance("iofs", source, "mysql", driver)
+	m, err := migrate.NewWithInstance("iofs", src, "mysql", driver)
 	if err != nil {
 		return err
 	}
 
-	// v4.19.1 races on GracefulStop. Finish at most the current bounded step
-	// and check cancellation before asking the library to read the next file.
-	next, err := source.First()
-	if err != nil {
-		return err
-	}
-	for {
-		if err := ctx.Err(); err != nil {
+	return run(ctx, m, src)
+}
+
+func migrateAll(ctx context.Context, m *migrate.Migrate, src source.Driver) error {
+	next, err := src.First()
+	for err == nil {
+		if err := migrationStep(ctx, m, 1, next); err != nil {
 			return err
 		}
-		if err := m.Steps(1); err != nil {
-			return err
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		version, dirty, err := m.Version()
-		if err != nil {
-			return err
-		}
-		if dirty || version != next {
-			return fmt.Errorf("expected clean migration %d, got version %d (dirty=%t)", next, version, dirty)
-		}
-		next, err = source.Next(version)
+		next, err = src.Next(next)
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
-		if err != nil {
-			return err
-		}
 	}
+	return err
+}
+
+// v4.19.1 races on GracefulStop. Finish at most the current bounded step
+// and check cancellation before asking the library to read the next file.
+func migrationStep(ctx context.Context, m *migrate.Migrate, direction int, want uint) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := m.Steps(direction); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	version, dirty, err := m.Version()
+	if err != nil {
+		return err
+	}
+	if dirty || version != want {
+		return fmt.Errorf("expected clean migration %d, got version %d (dirty=%t)", want, version, dirty)
+	}
+	return nil
 }
 
 // Close removes this run's containers and anonymous volumes, even after cancellation.

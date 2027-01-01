@@ -92,9 +92,10 @@ func checkSeed(t *testing.T, db *sql.DB) {
 	if err := db.QueryRowContext(ctx, "SELECT version, dirty FROM schema_migrations").Scan(&version, &dirty); err != nil {
 		t.Fatal(err)
 	}
-	if version < 3 || dirty {
+	if version < 4 || dirty {
 		t.Fatalf("unexpected schema: version=%d dirty=%t", version, dirty)
 	}
+	testenv.CheckEmptySessions(t, db)
 	var status int
 	if err := db.QueryRowContext(ctx, "SELECT status FROM admin_user WHERE username='admin'").Scan(&status); err != nil {
 		t.Fatal(err)

@@ -185,11 +185,14 @@ Uses a `golang-migrate` workflow.
 The Make targets use `ZERO_LINK_MIGRATE_DSN` from the development environment.
 
 - `make migrate-up` applies all pending migrations to the local MySQL database.
-- `make migrate-down` rolls back the latest local migration step.
+- `make migrate-down` reverses one schema version. At version 4 it permanently deletes
+  sessions and refresh history. Review [recovery](adr/0006-admin-session-storage.md#migration-and-recovery-review)
+  before any reversal. Keep the tables on application rollback.
 - Migration files live under `migrations/` and use versioned up/down SQL.
 - `000001`: creates `admin_user` and `short_link` (Stage 3).
 - `000002`: creates `visit_event` and `link_daily_stat` (Stage 5).
 - `000003`: creates `short_link_archive` and `reserved_code` (Stage 8).
+- `000004` adds empty `admin_session` and `admin_refresh_token` tables (M1-02).
 - The initial migration seeds the local administrator. Rotate the seed password before allowing access.
 
 Do not run migrations before `make infra-up` has started MySQL.
@@ -197,7 +200,7 @@ Do not run migrations before `make infra-up` has started MySQL.
 ## Local Verification Flow
 
 For a persistent backend, run `make infra-up`, wait for healthy stores and run
-`make migrate-up` for all three migrations. Start `make run-rpc` and `make run-api`
+`make migrate-up` for all pending migrations. Start `make run-rpc` and `make run-api`
 in separate shells, or start all three processes with `devenv up` after installing
 the SPA dependencies.
 
