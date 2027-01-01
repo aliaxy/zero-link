@@ -22,8 +22,10 @@
 - Only authenticated foreground requests advance the idle deadline. The activity
   header is a client hint. It cannot move the absolute deadline. Equality with
   either deadline ends the session.
-- The SPA still expects `data.token`. Keep mixed versions out of deployment and
-  use the [manual HTTP flow](../tests/httpyac/README.md) during M1.
+- The [SPA](../web/admin/README.md#sessions) keeps the access JWT in memory.
+  Web Locks serialize cookie changes. A non-secret marker identifies each login
+  and rotation. Peers discard stale broadcasts. A pending logout takes precedence
+  over restoration and new logins. Keep mixed versions out of deployment.
 
 ## Startup Config Validation
 

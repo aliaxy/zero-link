@@ -7,7 +7,8 @@
 - Internal technical errors are logged server-side and exposed as stable public error codes.
 - Login, refresh and logout require the [session headers](#authentication-and-token-configuration).
   Other management endpoints require `Authorization: Bearer <access_token>`.
-- Use the [HTTP examples](../tests/httpyac/README.md) until the SPA changes in M1-05.
+- The [admin client](../web/admin/README.md#sessions) and [HTTP examples](../tests/httpyac/README.md)
+  use the same cookie flow.
 
 ## Response Envelope
 

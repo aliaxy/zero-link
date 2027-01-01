@@ -8,10 +8,14 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:8080'
 
+  if ((env.VITE_API_BASE_URL ?? '/api') !== '/api') {
+    throw new Error('Admin sessions require the same-origin /api proxy')
+  }
+
   return {
     plugins: [
       vue(),
-      Components({
+      mode !== 'test' && Components({
         resolvers: [ElementPlusResolver()],
       }),
     ],
@@ -22,11 +26,12 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 5173,
+      strictPort: true,
       proxy: {
         // Admin API calls: /api/* → link-api (strip /api prefix)
         '/api': {
           target: apiTarget,
-          changeOrigin: true,
+          changeOrigin: false,
           rewrite: (path) => path.replace(/^\/api/, ''),
         },
         // Short link redirects: /:code → link-api

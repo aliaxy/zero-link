@@ -77,7 +77,8 @@ Responsibilities:
 - Call management HTTP APIs.
 - Show validation and operation errors clearly.
 
-Serve the Vue SPA separately. Its legacy single-token store needs the [M1 session update](21-m0-verification.md).
+Serve the Vue SPA and its [session API](06-api-design.md#management-http-api) on one origin.
+The [Pinia store](../web/admin/src/stores/auth.js) coordinates cookie mutations across tabs.
 
 ## Local Development Architecture
 

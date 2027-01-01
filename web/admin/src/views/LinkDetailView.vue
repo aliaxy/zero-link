@@ -99,6 +99,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { takeNavigationActivity } from '@/router'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, CopyDocument, DataLine } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -130,7 +131,7 @@ const rules = {
 
 onMounted(async () => {
   try {
-    link.value = await getLink(route.params.id)
+    link.value = await getLink(route.params.id, takeNavigationActivity(route))
     form.value = {
       origin_url: link.value.origin_url,
       title: link.value.title ?? '',
@@ -155,6 +156,8 @@ async function saveChanges() {
       status: form.value.status,
     })
     ElMessage.success('Link updated')
+  } catch {
+    // Keep the form available for an explicit retry.
   } finally {
     saving.value = false
   }
