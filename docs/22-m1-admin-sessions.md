@@ -1,7 +1,6 @@
 # M1 · Admin sessions
 
-**Status** — Design agreed against `adddd72`. M1-01 and M1-02 passed local acceptance
-at `1bf5d59` and `d860df3` respectively. M1-03 awaits verification on a committed revision.
+**Status** — Design agreed against `adddd72`. M1-01 through M1-03 passed local acceptance.
 [M0 acceptance](21-m0-verification.md#acceptance-review) established a reproducible backend.
 M1 must demonstrate a working browser session, including what happens when two requests
 try to refresh it and when the owner changes the password during a refresh.
@@ -151,7 +150,7 @@ deployment until the API, SPA, examples and tests agree. New commands below are 
 | ---- | -------------------------------------------------------------------- | ---------- | ---------------------------------------- |
 | [x]  | [M1-01 · Startup](#m1-01-reject-invalid-configuration)               | M0         | [`1bf5d59`](#m1-01-local-results)        |
 | [x]  | [M1-02 · Schema](#m1-02-review-and-migrate-session-storage)          | 01         | [`d860df3`](#m1-02-local-results)        |
-| [ ]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | [RPC checks](#m1-03-local-results)       |
+| [x]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | [`e11667e`](#m1-03-local-results)        |
 | [ ]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | HTTP contract and failure cases          |
 | [ ]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | Simulated tabs and refresh counts        |
 | [ ]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | Password change and session invalidation |
@@ -264,14 +263,14 @@ The [transaction tests](12-testing-strategy.md#session-transactions) exercise th
 new AdminService RPCs on disposable MySQL. The [API credential helpers](../services/link-api/internal/auth/session.go)
 retain raw credentials until the RPC confirms success. HTTP cutover remains in M1-04.
 
-**Working tree** — `make check` and `make test-race` passed (146 tests, 135
+**Accepted at `e11667e`** — `make check` and `make test-race` passed (146 tests, 135
 subtests). `make test-integration` passed (36 integration tests, 58 subtests).
 All 17 session scenarios also passed twice under the race detector. One of two
 concurrent rotations succeeded. The confirmed replay left no usable session
 for that login and the independent login survived. Both delayed-response orders
 passed for logout and password change. Injected write failures rolled back.
 The lost-response case simulates a transport error after a real MySQL commit.
-Record the clean revision and repeat the checks before marking M1-03 complete.
+No labeled containers remained and the volume inventory was unchanged.
 
 ### M1-04 Switch the authentication contract
 
@@ -455,8 +454,8 @@ real backend results and manual browser observations separate.
 
 - [x] API and RPC reject invalid configuration before listening and pass [valid controls at `1bf5d59`](#m1-01-local-results).
 - [x] The reviewed schema survives [install, upgrade and reversal at `d860df3`](#m1-02-local-results) on disposable data.
-- [ ] Concurrent refresh yields at most one issuance. Confirmed replay ends only its session.
-- [ ] Login, refresh, logout and password races preserve the revocation boundary and owner status.
+- [x] [Concurrent refresh at `e11667e`](#m1-03-local-results) yields at most one issuance. Confirmed replay ends only its session.
+- [x] [Login, refresh, logout and password races at `e11667e`](#m1-03-local-results) preserve revocation and owner status.
 - [ ] Cookie-only refresh, origin validation, legacy rejection and correct expiry are verified.
 - [ ] Redis, RPC, MySQL and uncertain network failures have distinct, tested outcomes.
 - [ ] Ten simultaneous expired responses cause one refresh, at most one retry per query and zero automatic write retries.
