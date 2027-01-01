@@ -44,10 +44,11 @@ The [fixtures](../../tests/internal/testenv/fixtures.go) use JSON, a supported
 go-zero format, so the runner can encode credentials without manual YAML escaping. Files are mode
 `0600`. Validate the MySQL DSN and readiness address, Redis readiness, cache, subscription and
 limiter settings, API target, service listeners and metrics listeners together. No request follows a
-redirect. SQL fixture writes are limited to backdating one unvisited link. The suite owns the data
+redirect. SQL fixtures backdate one unvisited link and create a disposable owner for the
+password revocation test. The suite owns the data
 until teardown, so async writers never compete with per-test row cleanup.
 
-The HTTP fixture keeps the previous one-hour access token and raises both rate limits to 10,000.
+M1 sets the HTTP fixture access TTL to 900 seconds. Both rate limits remain at 10,000.
 Sequential tests share a loopback IP and log in repeatedly. These settings do not test production
 expiry or throttling. Disable request logging in the HTTP server, RPC client and RPC server.
 Discard service output after identifying known failure categories in memory.
@@ -69,7 +70,8 @@ Go also applies a backup kill timer to the entire test process. The default oute
 for sequential store acquisitions, holds of up to five minutes each and cleanup.
 M0 used five acquisitions in the test helper package. The
 [M1-01 startup test](../12-testing-strategy.md#startup-validation) adds a sixth and the
-[M1-02 migration test](0006-admin-session-storage.md#verification) adds a seventh.
+[M1-02 migration test](0006-admin-session-storage.md#verification) adds a seventh. The M1
+[session dependency test](../../tests/internal/testenv/session_http_test.go) adds an eighth.
 CI ignores the hold. The shorter phase limits still apply. The test cache is disabled.
 The old successful skip switch was removed when replacing `TestMain` so an inherited
 environment variable cannot bypass these checks.

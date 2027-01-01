@@ -29,11 +29,12 @@ const passwordRejections = {
 export function createSessionApi(client = axios.create({ baseURL: '/api', timeout: 10000 })) {
   async function post(path, body) {
     try {
+      const requestedAt = Date.now()
       const response = await client.post(path, body, { headers: { 'X-Zero-Link-CSRF': '1' } })
       if (response.status !== 200 || response.data?.code !== 'OK') {
         throw new SessionError('INVALID_RESPONSE')
       }
-      return { data: response.data.data, serverDate: response.headers.date }
+      return { data: response.data.data, serverDate: response.headers.date, requestedAt }
     } catch (error) {
       throw failure(error)
     }
@@ -67,7 +68,9 @@ export function createSessionApi(client = axios.create({ baseURL: '/api', timeou
 export function parseGrant(response, now) {
   const data = response?.data
   const serverTime = Date.parse(response?.serverDate)
-  const clockOffset = Number.isFinite(serverTime) ? serverTime - now : 0
+  // HTTP Date truncates milliseconds. Use the earliest possible local send
+  // time so response latency cannot extend an idle or absolute deadline.
+  const clockOffset = Number.isFinite(serverTime) ? serverTime + 999 - response.requestedAt : 0
   const token = data?.access_token
   const owner = data?.admin
   const timestamp = (value) =>
@@ -78,7 +81,8 @@ export function parseGrant(response, now) {
   if (typeof token !== 'string' || !token || /\s/.test(token) || ['undefined', 'null'].includes(token)
     || 'refresh_token' in data || !Number.isSafeInteger(owner?.id) || owner.id < 1
     || typeof owner.username !== 'string' || !owner.username.trim()
-    || !(now + clockOffset < access && access <= idle && access <= absolute)) {
+    || !((Number.isFinite(serverTime) ? serverTime : now) < access
+      && now + clockOffset < Math.min(idle, absolute) && access <= idle && access <= absolute)) {
     throw new SessionError('INVALID_RESPONSE')
   }
   return { token, clockOffset, admin: { id: owner.id, username: owner.username }, access, idle, absolute }

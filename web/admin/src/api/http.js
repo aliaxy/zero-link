@@ -68,8 +68,8 @@ export function installSession(client, auth, notify) {
         throw new SessionError('RETRY_WRITE')
       }
 
-      const knownAbort = error.status === 503 && error.code === 'SERVICE_UNAVAILABLE'
-      if (config.method !== 'get' && !knownAbort && (!error.status || error.status >= 500)) {
+      // A link RPC can become unavailable after its transaction commits.
+      if (config.method !== 'get' && (!error.status || error.status >= 500)) {
         error = new SessionError('OUTCOME_UNKNOWN', error.status)
       }
       if (auth.sameRevision(request)) {

@@ -28,7 +28,7 @@ func issueCredential(
 	if err != nil {
 		return nil, "", err
 	}
-	if session == nil || len(session.SessionId) != 16 || session.Admin.GetId() <= 0 {
+	if session == nil || len(session.SessionId) != sessionIDBytes || session.Admin.GetId() <= 0 {
 		return nil, "", errors.New("invalid session response")
 	}
 	return session, raw, nil

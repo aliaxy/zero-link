@@ -9,6 +9,7 @@ import (
 	"github.com/aliaxy/zero-link/services/link-api/internal/apierror"
 
 	"github.com/zeromicro/go-zero/core/limit"
+	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/redis"
 )
 
@@ -31,6 +32,7 @@ func (m *LoginRateLimitMiddleware) Handle(next http.HandlerFunc) http.HandlerFun
 		code, err := m.inner.take(r)
 		switch {
 		case err != nil:
+			logx.WithContext(r.Context()).Errorw("admin rate limiter unavailable", logx.Field("dependency", "redis"))
 			apierror.Unavailable.Write(w)
 		case code == limit.OverQuota:
 			apierror.RateLimited.Write(w)

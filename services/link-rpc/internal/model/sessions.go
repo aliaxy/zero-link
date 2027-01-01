@@ -35,13 +35,16 @@ type Session struct {
 // SessionStore always reads the primary. The pool must decode DATETIME in UTC.
 type SessionStore struct {
 	db             *sql.DB
+	ownerLocation  *time.Location
 	clock          func() time.Time
 	idle, lifetime time.Duration
 }
 
 // NewSessionStore binds a primary pool and a server clock to the session policy.
-func NewSessionStore(db *sql.DB, clock func() time.Time, idle, lifetime time.Duration) *SessionStore {
-	return &SessionStore{db: db, clock: clock, idle: idle, lifetime: lifetime}
+func NewSessionStore(
+	db *sql.DB, ownerLocation *time.Location, clock func() time.Time, idle, lifetime time.Duration,
+) *SessionStore {
+	return &SessionStore{db: db, ownerLocation: ownerLocation, clock: clock, idle: idle, lifetime: lifetime}
 }
 
 func (s *SessionStore) now() time.Time { return s.clock().UTC().Truncate(time.Microsecond) }
@@ -79,27 +82,32 @@ func expectOne(result sql.Result, err error) error {
 
 const selectOwner = "SELECT id, username, password_hash, status, created_at FROM admin_user WHERE "
 
-func readOwner(row *sql.Row) (*AdminUser, error) {
+func (s *SessionStore) readOwner(row *sql.Row) (*AdminUser, error) {
 	var a AdminUser
 	err := row.Scan(&a.Id, &a.Username, &a.PasswordHash, &a.Status, &a.CreatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("read owner: %w", err)
 	}
+	// The legacy owner DATETIME has no offset. Preserve its original DSN
+	// interpretation even though this pool decodes session deadlines in UTC.
+	t := a.CreatedAt
+	a.CreatedAt = time.Date(t.Year(), t.Month(), t.Day(),
+		t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), s.ownerLocation)
 	return &a, nil
 }
 
 // FindOneByUsername bypasses generated caches for password verification.
 func (s *SessionStore) FindOneByUsername(ctx context.Context, username string) (*AdminUser, error) {
-	return readOwner(s.db.QueryRowContext(ctx, selectOwner+"username=?", username))
+	return s.readOwner(s.db.QueryRowContext(ctx, selectOwner+"username=?", username))
 }
 
 // FindOne retrieves the primary account state for profile and password checks.
 func (s *SessionStore) FindOne(ctx context.Context, id int64) (*AdminUser, error) {
-	return readOwner(s.db.QueryRowContext(ctx, selectOwner+"id=?", id))
+	return s.readOwner(s.db.QueryRowContext(ctx, selectOwner+"id=?", id))
 }
 
-func lockOwner(ctx context.Context, tx *sql.Tx, id int64) (*AdminUser, error) {
-	a, err := readOwner(tx.QueryRowContext(ctx, selectOwner+"id=? FOR UPDATE", id))
+func (s *SessionStore) lockOwner(ctx context.Context, tx *sql.Tx, id int64) (*AdminUser, error) {
+	a, err := s.readOwner(tx.QueryRowContext(ctx, selectOwner+"id=? FOR UPDATE", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrSessionDenied
 	}
@@ -107,8 +115,8 @@ func lockOwner(ctx context.Context, tx *sql.Tx, id int64) (*AdminUser, error) {
 }
 
 // The bcrypt comparison happens before locking. Reject a stale snapshot after any password change.
-func lockVerifiedOwner(ctx context.Context, tx *sql.Tx, verified *AdminUser) (*AdminUser, error) {
-	a, err := lockOwner(ctx, tx, verified.Id)
+func (s *SessionStore) lockVerifiedOwner(ctx context.Context, tx *sql.Tx, verified *AdminUser) (*AdminUser, error) {
+	a, err := s.lockOwner(ctx, tx, verified.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +140,7 @@ func (s *SessionStore) Create(ctx context.Context, verified *AdminUser, digest [
 	rand.Read(id)
 	var result *Session
 	err := s.transact(ctx, func(tx *sql.Tx) error {
-		a, err := lockVerifiedOwner(ctx, tx, verified)
+		a, err := s.lockVerifiedOwner(ctx, tx, verified)
 		if err != nil {
 			return err
 		}
@@ -159,8 +167,10 @@ type lockedSession struct {
 	current []byte
 }
 
-func lockOwnerSession(ctx context.Context, tx *sql.Tx, owner int64, id []byte) (*lockedSession, error) {
-	a, err := lockOwner(ctx, tx, owner)
+func (s *SessionStore) lockOwnerSession(
+	ctx context.Context, tx *sql.Tx, owner int64, id []byte,
+) (*lockedSession, error) {
+	a, err := s.lockOwner(ctx, tx, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +215,7 @@ func (session *lockedSession) valid(now time.Time) bool {
 func (s *SessionStore) Validate(ctx context.Context, owner int64, id []byte, foreground bool) (*Session, error) {
 	var result *Session
 	err := s.transact(ctx, func(tx *sql.Tx) error {
-		session, err := lockOwnerSession(ctx, tx, owner, id)
+		session, err := s.lockOwnerSession(ctx, tx, owner, id)
 		if err != nil {
 			return err
 		}
@@ -246,7 +256,7 @@ func (s *SessionStore) byDigest(ctx context.Context, digest []byte,
 		return sessionReadError(err)
 	}
 	return s.transact(ctx, func(tx *sql.Tx) error {
-		session, err := lockOwnerSession(ctx, tx, owner, id)
+		session, err := s.lockOwnerSession(ctx, tx, owner, id)
 		if err != nil {
 			return err
 		}
@@ -314,7 +324,7 @@ func (s *SessionStore) Revoke(ctx context.Context, digest []byte) error {
 // ReplacePassword atomically revokes all sessions. Only the legacy RPC omits the session ID.
 func (s *SessionStore) ReplacePassword(ctx context.Context, verified *AdminUser, id []byte, hash string) error {
 	return s.transact(ctx, func(tx *sql.Tx) error {
-		a, err := lockVerifiedOwner(ctx, tx, verified)
+		a, err := s.lockVerifiedOwner(ctx, tx, verified)
 		if err != nil {
 			return err
 		}

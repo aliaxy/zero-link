@@ -132,9 +132,10 @@ func TestSessionTransactions(t *testing.T) {
 	var micros atomic.Int64
 	clock := func() time.Time { return time.UnixMicro(micros.Load()).UTC() }
 	const idle, lifetime = 30 * time.Minute, 8 * time.Hour
-	store := model.NewSessionStore(db, clock, idle, lifetime)
+	ownerLocation := time.FixedZone("owner", 8*60*60)
+	store := model.NewSessionStore(db, ownerLocation, clock, idle, lifetime)
 	primary := newClient(t, store)
-	peer := newClient(t, model.NewSessionStore(second, clock, idle, lifetime))
+	peer := newClient(t, model.NewSessionStore(second, ownerLocation, clock, idle, lifetime))
 	hash, err := bcrypt.GenerateFromPassword([]byte("initial"), bcrypt.MinCost)
 	if err != nil {
 		t.Fatal(err)
@@ -152,6 +153,23 @@ func TestSessionTransactions(t *testing.T) {
 		micros.Store(time.Date(2030, 1, 1, 0, 0, 0, 123456000, time.UTC).UnixMicro())
 		t.Run(name, fn)
 	}
+	run("owner-wall-clock-and-utc-deadlines", func(t *testing.T) {
+		exec(t, "UPDATE admin_user SET created_at='2026-01-01 08:00:00' WHERE id=1")
+		id := login(t, primary, "zone")
+		resp, err := peer.ValidateAdminSession(t.Context(), &pb.ValidateAdminSessionRequest{AdminId: 1, SessionId: id})
+		requireCode(t, err, codes.OK)
+		if resp.GetSession().GetAdmin().GetCreatedAt() != "2026-01-01T08:00:00+08:00" {
+			t.Fatal("owner creation time lost the configured DSN location")
+		}
+		var created time.Time
+		const query = "SELECT created_at FROM admin_session WHERE session_id=?"
+		if err := db.QueryRowContext(t.Context(), query, id).Scan(&created); err != nil {
+			t.Fatal(err)
+		}
+		if !created.Equal(clock()) {
+			t.Fatal("owner time zone shifted the session deadline clock")
+		}
+	})
 	run("one-issue-then-replay-revocation", func(t *testing.T) {
 		id := login(t, primary, "device")
 		other := login(t, peer, "other")

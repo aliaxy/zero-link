@@ -10,6 +10,8 @@ import (
 	"github.com/golang-jwt/jwt/v4"
 )
 
+const sessionIDBytes = 16
+
 // Use the same precision as the MySQL session deadlines. Configure the JWT
 // library once at package startup, before any concurrent signing or parsing.
 func init() { jwt.TimePrecision = time.Microsecond }
@@ -73,7 +75,7 @@ func (m *TokenManager) Create(subject AdminSubject, deadline time.Time) (string,
 		expiresAt = deadline
 	}
 	expiresAt = expiresAt.UTC().Truncate(time.Microsecond)
-	if !expiresAt.After(now) || len(subject.SessionID) != 16 || subject.ID <= 0 || subject.Username == "" {
+	if !expiresAt.After(now) || len(subject.SessionID) != sessionIDBytes || subject.ID <= 0 || subject.Username == "" {
 		return "", time.Time{}, ErrInvalidToken
 	}
 	registered := jwt.RegisteredClaims{
@@ -115,7 +117,7 @@ func (m *TokenManager) Validate(rawToken string) (AdminSubject, error) {
 	}
 
 	now := m.now().UTC()
-	if parsedClaims.ExpiresAt == nil || len(parsedClaims.SessionID) != 16 ||
+	if parsedClaims.ExpiresAt == nil || len(parsedClaims.SessionID) != sessionIDBytes ||
 		parsedClaims.AdminID <= 0 || parsedClaims.Username == "" ||
 		!parsedClaims.VerifyIssuedAt(now, true) || !parsedClaims.VerifyNotBefore(now, false) ||
 		!parsedClaims.ExpiresAt.After(parsedClaims.IssuedAt.Time) {

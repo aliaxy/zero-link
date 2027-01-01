@@ -231,7 +231,7 @@ it('shares server-confirmed activity but never extends the absolute deadline', a
 })
 
 it.each([
-  null, deny(502, 'BAD_GATEWAY'), deny(503, 'OUTCOME_UNKNOWN'),
+  null, deny(502, 'BAD_GATEWAY'), deny(503, 'OUTCOME_UNKNOWN'), deny(503, 'SERVICE_UNAVAILABLE'),
   { status: 200, headers: {}, data: '<html>Gateway</html>' },
   { status: 200, headers: {}, data: {} }, ok({}), ok({ id: 0 }),
 ])(
@@ -278,9 +278,13 @@ it.each([-300000, 960000])('uses the response Date despite device clock skew of 
   const result = session()
   result.headers.date = new Date().toUTCString()
   vi.setSystemTime(Date.now() + offset)
-  group.respond = () => result
+  group.respond = async () => {
+    await vi.advanceTimersByTimeAsync(5000)
+    return result
+  }
   await tabs[0].store.login('owner', 'fixture')
-  await vi.advanceTimersByTimeAsync(29999)
+  // Five seconds in transit and 999 ms of HTTP Date precision are already spent.
+  await vi.advanceTimersByTimeAsync(24000)
   expect(tabs.every((tab) => tab.store.isLoggedIn)).toBe(true)
   await vi.advanceTimersByTimeAsync(1)
   expect(tabs.every((tab) => !tab.store.isLoggedIn)).toBe(true)

@@ -2,6 +2,10 @@ const channelName = 'zero-link:admin:v1'
 const markerKey = 'zl_session'
 const pendingKey = 'zl_pending_logout'
 const passwordKey = 'zl_pending_password'
+// Reserve room for two UUIDs, the phase and a public reason at login.
+// JSON permits trailing spaces. Terminal states can replace the active
+// marker even if other data has since consumed all available quota.
+const markerSize = 160
 
 // The durable marker contains a phase, random IDs and an optional public status code.
 // Web Locks serialize cookie mutations. Pending logout can interrupt the lock holder.
@@ -12,12 +16,14 @@ export function browserSession() {
     if (!navigator.locks?.request || !window.BroadcastChannel || !window.crypto?.randomUUID) {
       return null
     }
-    storage.setItem('zl_storage_check', '1')
-    storage.removeItem('zl_storage_check')
+    // Allocate independent flags before granting access. Neither a full
+    // origin nor a password outcome can erase a concurrent logout request.
+    for (const key of [pendingKey, passwordKey]) {
+      if (storage.getItem(key) === null) storage.setItem(key, '0')
+    }
     const channel = new BroadcastChannel(channelName)
     function setFlag(key, enabled) {
-      if (enabled) storage.setItem(key, '1')
-      else storage.removeItem(key)
+      storage.setItem(key, enabled ? '1' : '0')
     }
     return {
       now: Date.now,
@@ -32,10 +38,10 @@ export function browserSession() {
         } catch { /* A damaged marker cannot authorize a rotation. */ }
         return { kind: 'blocked' }
       },
-      write: (marker) => storage.setItem(markerKey, JSON.stringify(marker)),
-      pending: () => storage.getItem(pendingKey) !== null,
+      write: (marker) => storage.setItem(markerKey, JSON.stringify(marker).padEnd(markerSize)),
+      pending: () => storage.getItem(pendingKey) === '1',
       markPending: (pending) => setFlag(pendingKey, pending),
-      changingPassword: () => storage.getItem(passwordKey) !== null,
+      changingPassword: () => storage.getItem(passwordKey) === '1',
       markPasswordChange: (pending) => setFlag(passwordKey, pending),
       send: (message) => channel.postMessage(message),
       listen: (receive, sync, online, resume) => {
