@@ -52,8 +52,11 @@ for login, link management, redirects and statistics. The SPA starts on port 517
 at `http://localhost:5173`. Update existing local YAML with the
 [new session settings](docs/10-local-development.md#session-settings).
 Run `make web-test-session` to check the [admin session flow](web/admin/README.md#sessions).
-Stop the host processes and
-run `make infra-down` when finished.
+Stop the host processes and run `make infra-down` when finished.
+
+Upgrading an existing installation requires a [coordinated switch](docs/11-deployment-design.md#session-cutover).
+Every owner must sign in again. See the [local M1 verification record](docs/23-m1-verification.md)
+for the tested versions and remaining release checks.
 
 ## Other workflows
 

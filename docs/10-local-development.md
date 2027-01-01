@@ -246,3 +246,9 @@ The example expects `http://localhost:5173` through Vite, with cookie path
 and `/admin` instead. Both development profiles explicitly allow loopback HTTP.
 Use matching [HTTP variables](../tests/httpyac/README.md) and start a fresh jar
 when switching profiles.
+
+For the [release rehearsal](23-m1-verification.md#environment-and-reproduction), use
+dedicated loopback stores and newly built services. Serve the built admin UI and
+`/api` from one HTTPS origin. Pin the temporary certificate only in the disposable
+browser profile. Never reuse a development cookie jar or shorten the shared
+environment's timeouts. Keep the browser pass separate from the Node suite.

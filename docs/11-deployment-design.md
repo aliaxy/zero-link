@@ -83,6 +83,34 @@ same-origin `/api` rewrite. The API image does not serve these files.
 The SPA requires a secure context, site storage, Web Locks and BroadcastChannel.
 Keep cutover gated on the [browser rehearsal](22-m1-admin-sessions.md#local-browser-acceptance).
 
+### Session cutover
+
+Plan a maintenance window. Assign the release operator ownership of the service
+versions, signing keys, MySQL backups and Redis data. Record a rollback decision
+before admitting management traffic. Use the [local rehearsal](23-m1-verification.md#release-rehearsal)
+as a checklist for each environment.
+
+1. Back up the database and verify restoration in isolation. Apply the additive
+   migration first. Check version 4, a clean migration state and owner continuity.
+   Drain requests and stop every old authentication writer.
+2. Use a fresh signing key and an isolated Redis store. Check all legacy `zl:rt:`
+   entries, including user indexes and persisted copies. Keep old AOF files and
+   snapshots outside the active store. Do not flush shared data. Account for
+   cold caches and reset rate counters when changing Redis instances.
+3. Switch RPC, API, the SPA and proxy together. Invalidate cached HTML. Verify
+   readiness, old access and refresh rejection, fresh login and renewal, cookie
+   scope, Origin enforcement and an existing public redirect. Repeat credential
+   checks after restarting. Require a new login on every device.
+4. On rollback, keep management closed. Stop new writers, revoke all outstanding
+   MySQL sessions and confirm none remain active. Retain the additive tables
+   and the latest owner password. Quarantine any restored copy until the same
+   checks and revocation have completed. Use another fresh signing key and
+   clean Redis state with the matching old RPC, API, proxy and UI. The old UI
+   has a known login defect. Verify recovery through the old HTTP contract.
+5. Test both generations of credentials after rollback, restart and a second
+   upgrade. Retire the rollback generation as well. If the checks fail or the
+   owner password cannot be reconciled, leave management closed.
+
 ### Shutdown and recovery
 
 Use `CI=true make compose-down` to stop the stack and retain named volumes.

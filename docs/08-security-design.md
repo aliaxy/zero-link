@@ -25,7 +25,15 @@
 - The [SPA](../web/admin/README.md#sessions) keeps the access JWT in memory.
   Web Locks serialize cookie changes. A non-secret marker identifies each login
   and rotation. Peers discard stale broadcasts. A pending logout takes precedence
-  over restoration and new logins. Keep mixed versions out of deployment.
+  over restoration and new logins. The browser reserves space
+  for the session marker and independent password and logout flags at startup. Do not clear site data to
+  resolve an unconfirmed logout. Reconnect to finish revocation.
+- Preserve the API's `Date` header. The SPA allows for response latency and
+  whole-second precision, so it may lock early on slow connections. Server
+  checks remain authoritative. See [deadline verification](23-m1-verification.md#browser-observations).
+- A link write that returns 503 may already have committed. Check the current
+  state before resubmitting. Only a known pre-consumption failure permits
+  another refresh attempt. Keep mixed versions out of deployment.
 
 ## Startup Config Validation
 

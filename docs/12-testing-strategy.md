@@ -216,6 +216,16 @@ JWT as a bearer token. Use the rotated cookie and new access JWT after refresh.
 
 The [benchmark](adr/0005-redirect-benchmark.md) uses its own profile and isolated stack.
 
+## Milestone verification
+
+Use the [M1 verification record](23-m1-verification.md) to repeat the seven
+local jobs, the full integration suite, the isolated release rehearsal and
+the browser checklist. The RPC suite checks that a non-UTC owner DATETIME
+keeps its original wall time and offset while the session clock stays UTC.
+The browser pass uses real cookies, tabs and isolated profiles. Keep browsers
+out of CI. Count a hosted run only after checking its revision and all seven
+job summaries.
+
 ## Frontend session tests
 
 Run `make web-install-frozen`, `make web-test-session` and `make web-build`.
