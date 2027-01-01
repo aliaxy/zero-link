@@ -3,7 +3,8 @@
 ## Principles
 
 - MySQL is the source of truth.
-- Redis holds caches, rate limits and refresh sessions. Losing Redis can require login again.
+- Redis currently holds caches, rate limits and refresh sessions. M1-02 adds the tables
+  for the [session cutover](#m1-session-storage). Redis remains in use until the switch.
 - Use explicit SQL or go-zero generated models; do not introduce an ORM.
 - Pass `context.Context` through all database operations.
 - Use parameterized queries for all user-controlled values.
@@ -162,6 +163,25 @@ Notes:
 - Written during the archival step: after a row is moved from `short_link` to `short_link_archive`, its code is inserted
   here with `INSERT IGNORE`.
 - `CreateShortLink` checks this table for custom codes before allowing creation.
+
+## M1 session storage
+
+Migration `000004` adds empty InnoDB tables. [ADR 0006](adr/0006-admin-session-storage.md)
+defines the transaction boundaries, retention cost and recovery procedure. The schema
+alone changes no authentication behavior.
+
+| Table                 | Key and relationship                                                                     | Access paths                                                                                         |
+| --------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `admin_session`       | Random 16-byte `session_id` primary key, `owner_id` references `admin_user.id`           | Primary lookup, `(owner_id, revoked_at)` for revocation, `(cleanup_at, session_id)` for expiry       |
+| `admin_refresh_token` | 32-byte SHA-256 `digest` primary key, `session_id` references `admin_session.session_id` | Digest lookup and unique `(session_id, current_slot)` for the current credential and session history |
+
+Use UTC `DATETIME(6)` for all instants. Login sets `created_at`, `last_activity_at`,
+`idle_expires_at` and an immutable `absolute_expires_at`. The generated `cleanup_at`
+is the earliest of the two deadlines and any `revoked_at`. Reject at equality.
+Each credential records `issued_at` and a nullable `consumed_at`. The generated
+`current_slot` is 1 until consumption and NULL afterwards. A live session must have
+one current credential. The unique index prevents a second one and the writer
+must commit creation or rotation with the replacement present.
 
 ## Data Retention Policy
 

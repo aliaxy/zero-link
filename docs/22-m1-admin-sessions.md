@@ -1,7 +1,7 @@
 # M1 · Admin sessions
 
 **Status** — Design agreed against `adddd72`. M1-01 passed local acceptance at `1bf5d59`.
-The remaining tasks and the final milestone checks are pending.
+M1-02 is in review. Later tasks and the final milestone checks are pending.
 [M0 acceptance](21-m0-verification.md#acceptance-review) established a reproducible backend.
 M1 must demonstrate a working browser session, including what happens when two requests
 try to refresh it and when the owner changes the password during a refresh.
@@ -147,16 +147,16 @@ Preserve the six [M0 checks](adr/0004-github-actions.md#local-commands) througho
 Add the seventh check in M1-07. Keep intermediate revisions buildable and defer
 deployment until the API, SPA, examples and tests agree. New commands below are proposals.
 
-| Done | Task                                                                 | Depends on | Local evidence                           |
-| ---- | -------------------------------------------------------------------- | ---------- | ---------------------------------------- |
-| [x]  | [M1-01 · Startup](#m1-01-reject-invalid-configuration)               | M0         | [`1bf5d59`](#m1-01-local-results)        |
-| [ ]  | [M1-02 · Schema](#m1-02-review-and-migrate-session-storage)          | 01         | Upgrade and reversal on disposable data  |
-| [ ]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | Concurrent transaction outcomes          |
-| [ ]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | HTTP contract and failure cases          |
-| [ ]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | Simulated tabs and refresh counts        |
-| [ ]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | Password change and session invalidation |
-| [ ]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | Local checks and runner failure tests    |
-| [ ]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | Browser pass and cutover rehearsal       |
+| Done | Task                                                                 | Depends on | Local evidence                                                     |
+| ---- | -------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------ |
+| [x]  | [M1-01 · Startup](#m1-01-reject-invalid-configuration)               | M0         | [`1bf5d59`](#m1-01-local-results)                                  |
+| [ ]  | [M1-02 · Schema](#m1-02-review-and-migrate-session-storage)          | 01         | [Migration checks](adr/0006-admin-session-storage.md#verification) |
+| [ ]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | Concurrent transaction outcomes                                    |
+| [ ]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | HTTP contract and failure cases                                    |
+| [ ]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | Simulated tabs and refresh counts                                  |
+| [ ]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | Password change and session invalidation                           |
+| [ ]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | Local checks and runner failure tests                              |
+| [ ]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | Browser pass and cutover rehearsal                                 |
 
 Review schema, backfill and recovery before migration work. Follow the
 [repository generation rules](../AGENTS.md#go-and-go-zero-rules). This plan does not
@@ -203,7 +203,8 @@ also passed `make test-race`, the targeted startup race test and both Compose ch
 ### M1-02 Review and migrate session storage
 
 **Touch** — [Storage design](04-storage-design.md), [migration policy](../migrations/README.md#policy),
-a new session ADR and the next free numbered up/down migration pair after review.
+[ADR 0006](adr/0006-admin-session-storage.md), the [version 4 migration](../migrations/README.md#000004--admin-sessions)
+and the [isolated migration test](../tests/internal/testenv/session_migration_test.go).
 
 - Document why the MySQL primary owns validity. Specify an owner-linked session identifier,
   creation, activity, absolute expiry and revocation times. Store only unique refresh digests

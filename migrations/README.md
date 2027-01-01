@@ -17,11 +17,8 @@ make infra-up
 make migrate-up
 ```
 
-Roll back the latest local migration step with:
-
-```bash
-make migrate-down
-```
+`make migrate-down` reverses the latest local schema step. At version 4 this destroys
+all admin sessions and refresh history. Leave the tables in place on application rollback.
 
 ## Versions
 
@@ -39,6 +36,18 @@ The migration stores only the bcrypt password hash. The plaintext password is do
 ### 000002 — Stage 5 Analytics
 
 Creates `visit_event` and `link_daily_stat`.
+
+### 000003 — Data retention
+
+Creates `short_link_archive` and `reserved_code`.
+
+### 000004 — Admin sessions
+
+The [upgrade](000004_admin_sessions.up.sql) creates empty session and refresh
+digest tables without a backfill. The [reversal](000004_admin_sessions.down.sql)
+permanently drops both. Reapplying creates no sessions. Review
+[ADR 0006](../docs/adr/0006-admin-session-storage.md#migration-and-recovery-review)
+for lock risks, backup requirements and credential invalidation.
 
 ## Policy
 

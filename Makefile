@@ -89,11 +89,11 @@ vulncheck-images:
 	sh tests/scan-images.sh
 
 # Leave room for cold builds, pulls and teardown. The runner bounds each phase separately.
-# The store and startup tests acquire six pairs in sequence. Each debug hold adds up to 5m.
+# Store, startup and migration tests acquire seven pairs in sequence. Each debug hold adds up to 5m.
 INTEGRATION_TIMEOUT := 20m
 ifneq ($(filter-out 0s 0,$(ZERO_LINK_TEST_DEBUG_HOLD)),)
 ifeq ($(CI),)
-INTEGRATION_TIMEOUT := 65m
+INTEGRATION_TIMEOUT := 75m
 endif
 endif
 
