@@ -1,7 +1,7 @@
 # M1 · Admin sessions
 
 **Status** — Design agreed against `adddd72`. M1-01 through M1-07 passed local acceptance.
-M1-08 is in progress. Hosted checks remain pending.
+M1-08 has [candidate results](23-m1-verification.md). Clean revision and hosted checks remain pending.
 [M0 acceptance](21-m0-verification.md#acceptance-review) established a reproducible backend.
 M1 must demonstrate a working browser session, including what happens when two requests
 try to refresh it and when the owner changes the password during a refresh.
@@ -147,16 +147,16 @@ Preserve the six [M0 checks](adr/0004-github-actions.md#local-commands) througho
 Add the seventh check in M1-07. Keep intermediate revisions buildable and defer
 deployment until the API, SPA, examples and tests agree. New commands below are proposals.
 
-| Done | Task                                                                 | Depends on | Local evidence                           |
-| ---- | -------------------------------------------------------------------- | ---------- | ---------------------------------------- |
-| [x]  | [M1-01 · Startup](#m1-01-reject-invalid-configuration)               | M0         | [`1bf5d59`](#m1-01-local-results)        |
-| [x]  | [M1-02 · Schema](#m1-02-review-and-migrate-session-storage)          | 01         | [`d860df3`](#m1-02-local-results)        |
-| [x]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | [`e11667e`](#m1-03-local-results)        |
-| [x]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | [`96bd9af`](#m1-04-local-results)        |
-| [x]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | [`918d64c`](#m1-05-local-results)        |
-| [x]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | [`c8117ed`](#m1-06-local-results)        |
-| [x]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | [`9d8e228`](#m1-07-local-results)        |
-| [ ]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | Browser pass and cutover rehearsal       |
+| Done | Task                                                                 | Depends on | Local evidence                     |
+| ---- | -------------------------------------------------------------------- | ---------- | ---------------------------------- |
+| [x]  | [M1-01 · Startup](#m1-01-reject-invalid-configuration)               | M0         | [`1bf5d59`](#m1-01-local-results)  |
+| [x]  | [M1-02 · Schema](#m1-02-review-and-migrate-session-storage)          | 01         | [`d860df3`](#m1-02-local-results)  |
+| [x]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | [`e11667e`](#m1-03-local-results)  |
+| [x]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | [`96bd9af`](#m1-04-local-results)  |
+| [x]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | [`918d64c`](#m1-05-local-results)  |
+| [x]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | [`c8117ed`](#m1-06-local-results)  |
+| [x]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | [`9d8e228`](#m1-07-local-results)  |
+| [ ]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | [Candidate](23-m1-verification.md) |
 
 Review schema, backfill and recovery before migration work. Follow the
 [repository generation rules](../AGENTS.md#go-and-go-zero-rules). This plan does not
@@ -454,8 +454,8 @@ missing mandatory scenarios, duplicate assertions and inconsistent counters.
 cleanup also failed with 19 and 17. A local replay of the workflow summary accepted
 success and rejected failures at each of the four stages.
 
-The milestone PR and the subsequent `main`
-push still need independent hosted evidence. Keep the seven-check exit item open.
+The milestone PR and the subsequent `main` push still need independent hosted
+evidence. Keep the seven-check exit item open.
 
 ### M1-08 Rehearse cutover and verify the browser
 
@@ -478,6 +478,15 @@ result. Check the task row when local acceptance passes. Leave the hosted exit c
 
 **Rollback** — Withdraw incorrect acceptance claims and repeat the failed cases after repair.
 Keep an earlier failure record with its revision and the corrected result.
+
+#### M1-08 local results
+
+The [verification record](23-m1-verification.md) separates the clean `9d8e228`
+runs from the patches reviewed against `adddd72`. It includes early failures,
+retests, browser evidence, the offline restore and the administration cost
+sample. Repeat the seven jobs, full integration and release rehearsal after
+the reviewed source changes have a clean commit. Keep the task open until
+that revision is recorded.
 
 ## Milestone PR
 
@@ -545,9 +554,9 @@ real backend results and manual browser observations separate.
 - [x] [Concurrent refresh at `e11667e`](#m1-03-local-results) yields at most one issuance. Confirmed replay ends only its session.
 - [x] [Login, refresh, logout and password races at `e11667e`](#m1-03-local-results) preserve revocation and owner status.
 - [x] [HTTP verification at `96bd9af`](#m1-04-local-results) covers cookies, origins, legacy rejection and expiry.
-- [ ] Redis, RPC, MySQL and uncertain network failures have distinct, tested outcomes.
+- [x] [Dependency and network failures](23-m1-verification.md#failure-handling) have distinct outcomes on the review candidate.
 - [x] [Ten expired responses at `918d64c`](#m1-05-local-results) caused one refresh, one retry per query and no write retries.
 - [ ] All seven checks pass for a real PR and its main push with verified execution and sanitized reports.
-- [ ] Local browser acceptance covers recovery, tabs, independent sessions, offline logout and password change.
-- [ ] Upgrade, rollback, restart and re-upgrade cannot restore revoked credentials.
-- [ ] Operator and developer instructions match the verified release. Remaining defects have owners.
+- [x] [Chrome on the review candidate](23-m1-verification.md#browser-observations) covered recovery, tabs, independent sessions, offline logout and password change.
+- [x] [Candidate upgrade, rollback, restart and re-upgrade](23-m1-verification.md#release-rehearsal) rejected retired credentials.
+- [x] [Operator](11-deployment-design.md#session-cutover) and [developer instructions](10-local-development.md#session-settings) match the candidate. See [follow-up ownership](23-m1-verification.md#review-and-retests).

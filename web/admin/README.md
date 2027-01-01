@@ -81,7 +81,8 @@ then try the previous one if needed. The app never repeats the change.
 
 Run `make web-test-session` at the repository root for the
 [deterministic checks](../../docs/12-testing-strategy.md#frontend-session-tests).
-Real browser acceptance is scheduled for M1-08.
+See the [M1 browser results](../../docs/23-m1-verification.md#browser-observations)
+for the separate HTTPS and cross-tab checks.
 
 ## Build
 
