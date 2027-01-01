@@ -48,6 +48,7 @@ type workerResult struct {
 	RunID                      string
 	MySQLAddr, RedisAddr       string
 	MySQLImageID, RedisImageID string
+	Docker                     DockerInfo
 	IDs                        []string
 	Error                      string
 	containers                 []*tc.DockerContainer
@@ -106,6 +107,7 @@ func (s *Stores) startWorker(ctx context.Context) error {
 		result.MySQLImageID == "" || result.RedisImageID == "" {
 		return errors.New("incomplete store worker response")
 	}
+	s.Docker = result.Docker
 	s.MySQL.Addr, s.Redis.Addr = result.MySQLAddr, result.RedisAddr
 	s.MySQLImageID, s.RedisImageID = result.MySQLImageID, result.RedisImageID
 	return nil
@@ -155,7 +157,7 @@ func containerName(runID, port string) string {
 }
 
 func (s *workerResult) start(ctx context.Context, req workerRequest) (err error) {
-	if err := checkDocker(ctx); err != nil {
+	if err := checkDocker(ctx, &s.Docker); err != nil {
 		return err
 	}
 	s.MySQLAddr, s.MySQLImageID, err = s.launch(ctx, "mysql:8.4", mysqlPort+"/tcp",

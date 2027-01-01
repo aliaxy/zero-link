@@ -146,3 +146,11 @@ install-hooks:
 		echo "Could not update Git config. Run manually: git config core.hooksPath .githooks"; \
 		exit 1; \
 	fi
+
+.PHONY: bench bench-quota
+bench:
+	@command -v k6 >/dev/null || { echo 'Enter devenv --profile bench shell first.' >&2; exit 1; }
+	$(GO_ENV) GOFLAGS=-tags= ZERO_LINK_TEST_DEBUG_HOLD=0 $(GO) run -tags=bench ./tests/benchmark/cmd
+
+bench-quota:
+	@$(GO_ENV) ZERO_LINK_TEST_DEBUG_HOLD=0 sh tests/verify.sh bench-quota -tags=integration,bench ./tests/benchmark

@@ -26,6 +26,7 @@ Continue using `make infra-up` and `make infra-down` for MySQL and Redis.
 | `devenv tasks run zero:compose-check`    | Scan shipped Go binaries and validate both Compose files using example values.                |
 | `devenv tasks run zero:build`            | Build both Go binaries in `bin/` and the SPA in `web/admin/dist/` after `make web-install`.   |
 | `devenv --profile codegen shell`         | Add goctl, protoc and both Go plugins. Generation remains manual.                             |
+| `devenv --profile bench shell`           | Add k6 for the isolated redirect benchmark.                                                   |
 | `devenv --profile rpc shell`             | Add grpcurl and grpcui for interactive RPC inspection.                                        |
 
 Profiles can be combined with `devenv -P codegen -P rpc shell`. The base shell
@@ -84,6 +85,20 @@ in the final API and RPC stages, including `/bin/grpc-health-probe`. The
 files without starting services or validating Compose configuration.
 A failed build, missing executable, scanner error or finding fails the check.
 The scan covers the current builder platform and excludes Alpine system packages.
+
+### Running the isolated redirect benchmark
+
+Enter `devenv --profile bench shell` with a local Docker daemon, then check `k6 version`.
+Run `make bench-quota` to verify the normal Redis quota on an independent stack.
+Check `summary.txt` in the printed `.cache/test-results/bench-quota.*/` directory
+for a passing `TestRedirectQuota`.
+
+Use `make bench` to seed 10,000 links and send 100 requests/s for a 30 s warm-up
+and a 60 s measurement. Setup, drain and teardown take additional time.
+
+Each `make bench` run prints its own ignored `.cache/benchmarks/<run-id>/` directory.
+Review `report.json` before using the results. Keep the raw k6 files private.
+See [ADR 0005](adr/0005-redirect-benchmark.md) for the protocol and limitations.
 
 ## Local Files
 

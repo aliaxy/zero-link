@@ -20,6 +20,9 @@ printf 'Verifying %s at %s in %s\n' "$suite" "$revision" "$dir"
 "$go" list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' "$@" > "$dir/packages" || {
     rc=$?; echo "$rc" > "$dir/list.status"; exit "$rc"
 }
+if [ "$suite" = bench-quota ]; then
+    set -- -run '^TestRedirectQuota$' "$@"
+fi
 if [ "$suite" = race ]; then
     set -- "-coverprofile=$dir/coverage.out" "$@"
 fi

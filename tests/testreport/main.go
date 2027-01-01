@@ -165,6 +165,10 @@ func verify(input io.Reader, progress *progress, suite string, expected []string
 		if !r.has(module+"services/link-api/internal/middleware", "TestAnalyticsMiddleware_403NoRecordVisit") {
 			return nil, errors.New("missing middleware 403 test")
 		}
+	case "bench-quota":
+		if !r.has(module+"tests/benchmark", "TestRedirectQuota") {
+			return nil, errors.New("missing redirect quota test")
+		}
 	case "integration", "e2e":
 		if !r.has(httpSuite, lifecycle) || !r.has(httpSuite, "TestAuth_Required/PATCH_/admin/password") {
 			return nil, errors.New("missing HTTP lifecycle or password authentication test")
@@ -213,7 +217,7 @@ func (r *report) summary() string {
 }
 
 func main() {
-	suite := flag.String("suite", "", "unit, race, integration or e2e")
+	suite := flag.String("suite", "", "unit, race, integration, e2e or bench-quota")
 	public := flag.Bool("public", false, "emit only allowlisted CI evidence from verified events")
 	manifest := flag.String("packages", "", "go list output with packages containing tests")
 	flag.Parse()

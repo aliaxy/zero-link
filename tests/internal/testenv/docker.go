@@ -17,9 +17,16 @@ import (
 	tc "github.com/testcontainers/testcontainers-go"
 )
 
+// DockerInfo contains the resource limits advertised by the validated daemon.
+type DockerInfo struct {
+	ServerVersion string
+	CPUs          int
+	MemoryBytes   int64
+}
+
 // Check the daemon endpoint before tc.Run. Container.Host can be overridden
 // independently of the Docker client and cannot establish where Docker runs.
-func checkDocker(ctx context.Context) (err error) {
+func checkDocker(ctx context.Context, metadata *DockerInfo) (err error) {
 	if value := os.Getenv("RYUK_PORT"); value != "" {
 		if _, err := network.ParsePort(value + "/tcp"); err != nil {
 			return errors.New("invalid RYUK_PORT for the Docker reaper")
@@ -50,8 +57,14 @@ func checkDocker(ctx context.Context) (err error) {
 		(cfg.TestcontainersHost != "" && cfg.TestcontainersHost != actual) {
 		return errors.New("resolved Docker endpoint conflicts with local Docker configuration")
 	}
-	if _, err := docker.Info(ctx, client.InfoOptions{}); err != nil {
+	info, err := docker.Info(ctx, client.InfoOptions{})
+	if err != nil {
 		return fmt.Errorf("check local Docker daemon: %w", err)
+	}
+	if metadata != nil {
+		*metadata = DockerInfo{
+			ServerVersion: info.Info.ServerVersion, CPUs: int(info.Info.NCPU), MemoryBytes: info.Info.MemTotal,
+		}
 	}
 	_, err = docker.Ping(ctx, client.PingOptions{})
 	return errors.Join(ctx.Err(), err)

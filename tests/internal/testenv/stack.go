@@ -29,12 +29,14 @@ const (
 
 // Only the supervisor owns service processes and private files.
 type serviceStack struct {
-	APIURL   string
-	Stores   *Stores
-	Context  context.Context
-	cancel   context.CancelCauseFunc
-	dir      string
-	rpc, api *service
+	APIURL      string
+	Stores      *Stores
+	Context     context.Context
+	cancel      context.CancelCauseFunc
+	dir         string
+	rpc, api    *service
+	observation *Observation
+	load        func(context.Context, string, string) (time.Time, error)
 }
 
 func newServiceStack(parent context.Context) *serviceStack {
@@ -44,6 +46,10 @@ func newServiceStack(parent context.Context) *serviceStack {
 }
 
 func (s *serviceStack) start() error {
+	return s.startWith(nil)
+}
+
+func (s *serviceStack) startWith(prepare func(context.Context, *Stores, *fixtures) error) error {
 	ctx, cancel := context.WithTimeout(s.Context, setupTimeout)
 	defer cancel()
 	var err error
@@ -78,6 +84,11 @@ func (s *serviceStack) start() error {
 		return err
 	}
 	f := newFixtures(s.Stores, p)
+	if prepare != nil {
+		if err := prepare(ctx, s.Stores, &f); err != nil {
+			return err
+		}
+	}
 	if err := f.write(s.dir, s.Stores, p); err != nil {
 		return err
 	}
@@ -101,7 +112,18 @@ func (s *serviceStack) start() error {
 	if err := waitReady(ctx, "RPC metrics", metricsProbe(f.rpc.Prometheus, rpcHealthCounter)); err != nil {
 		return err
 	}
-	return waitReady(ctx, "API metrics", metricsProbe(f.api.Prometheus, apiHealthCounter))
+	if err := waitReady(ctx, "API metrics", metricsProbe(f.api.Prometheus, apiHealthCounter)); err != nil {
+		return err
+	}
+	if prepare != nil {
+		s.observation = &Observation{
+			API: endpoint(f.api.Prometheus, s.api), RPC: endpoint(f.rpc.Prometheus, s.rpc),
+			Docker: s.Stores.Docker, RunID: s.Stores.RunID, RedirectQuota: f.api.RateLimit.RedirectPerIPPerSecond,
+			MySQLImage: s.Stores.MySQLImageID, RedisImage: s.Stores.RedisImageID,
+			MySQLVersion: s.Stores.MySQLVersion, RedisVersion: s.Stores.RedisVersion,
+		}
+	}
+	return nil
 }
 
 // Close stops traffic before releasing the services' backing stores.

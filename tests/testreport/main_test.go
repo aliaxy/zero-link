@@ -136,3 +136,27 @@ func TestRejectMixedUnitReport(t *testing.T) {
 		})
 	}
 }
+
+func TestQuotaReport(t *testing.T) {
+	const pkg = module + "tests/benchmark"
+	for _, tc := range []struct {
+		name, action string
+		valid        bool
+	}{
+		{"TestRedirectQuota", "pass", true},
+		{"TestRenamed", "pass", false},
+		{"TestRedirectQuota", "skip", false},
+		{"", "", false},
+	} {
+		events := []event{{Action: "start", Package: pkg}}
+		if tc.name != "" {
+			events = append(events, event{Action: "run", Package: pkg, Test: tc.name},
+				event{Action: tc.action, Package: pkg, Test: tc.name})
+		}
+		events = append(events, event{Action: "pass", Package: pkg})
+		_, err := verify(strings.NewReader(stream(t, events)), &progress{}, "bench-quota", []string{pkg})
+		if (err == nil) != tc.valid {
+			t.Errorf("%+v: %v", tc, err)
+		}
+	}
+}

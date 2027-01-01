@@ -39,6 +39,7 @@ type Stores struct {
 	MySQL                      *mysql.Config
 	Redis                      redis.Options
 	MySQLImageID, RedisImageID string
+	Docker                     DockerInfo
 	MySQLVersion, RedisVersion string
 
 	worker    *storeWorker
@@ -66,7 +67,7 @@ func Start(ctx context.Context, migrations fs.FS) (_ *Stores, err error) {
 		}
 	}()
 
-	if err := checkDocker(ctx); err != nil {
+	if err := checkDocker(ctx, nil); err != nil {
 		return nil, err
 	}
 	cfg := s.MySQL

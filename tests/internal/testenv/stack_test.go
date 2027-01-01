@@ -261,3 +261,56 @@ func TestStackMissingWaitNotification(t *testing.T) {
 		t.Fatal("unbounded wait after forced shutdown")
 	}
 }
+
+// A dead owner cannot cancel its own context. The supervisor must reap the
+// generator on pipe EOF while the API still owns its listener.
+func TestGeneratorOwnerDeath(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	t.Cleanup(cancel)
+	owner := exec.CommandContext(ctx, "sh", "-c", `echo '"output"'; exec sleep 15`)
+	input, err := owner.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var generator *exec.Cmd
+	err = supervise(input, report, os.Stderr, func(s *serviceStack) error {
+		launchScript(t, s, "link-api", "#!/bin/sh\nexec sleep 15\n")
+		s.Stores = &Stores{MySQL: mysql.NewConfig()}
+		s.load = func(parent context.Context, dir, _ string) (time.Time, error) {
+			if dir != "output" {
+				t.Errorf("unexpected directory %q", dir)
+			}
+			childCtx, stop := context.WithTimeout(parent, 3*time.Second)
+			defer stop()
+			generator = exec.CommandContext(childCtx, "sleep", "15")
+			if err := generator.Start(); err != nil {
+				t.Error(err)
+				return time.Time{}, err
+			}
+			if err := owner.Process.Kill(); err != nil {
+				t.Error(err)
+			}
+			waitErr := generator.Wait()
+			if waitErr == nil || !errors.Is(parent.Err(), context.Canceled) {
+				t.Error("generator survived owner death")
+			}
+			select {
+			case <-s.api.done:
+				t.Error("API exited before generator was reaped")
+			default:
+			}
+			return time.Now(), waitErr
+		}
+		return owner.Start()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if owner.Wait() == nil || ctx.Err() != nil || generator == nil || generator.ProcessState == nil {
+		t.Fatal("owner death did not reap the generator")
+	}
+}

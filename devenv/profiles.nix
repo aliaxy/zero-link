@@ -2,6 +2,11 @@
 
 {
   # Loading a profile only provides the tools. Generation stays manual.
+  profiles.bench.module = {
+    packages = [ pkgs.k6 ];
+    enterTest = "k6 version";
+  };
+
   profiles.codegen.module = {
     packages = with pkgs; [
       goctl
