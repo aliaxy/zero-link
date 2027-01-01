@@ -228,8 +228,9 @@ excluding reserved SPA routes such as `/login` and `/links`.
 `VITE_SHORT_LINK_BASE` sets the preview origin to `http://localhost:8080` in
 the example. The detail view falls back to the browser origin when it is unset.
 
-The [auth store](../web/admin/src/stores/auth.js) still expects `data.token`.
-Use HTTP requests for backend validation until M1-05.
+Run `make web-test-session` after `make web-install-frozen`. These deterministic
+tests use Node and jsdom. See the [SPA guide](../web/admin/README.md#sessions)
+for browser requirements. Vite requires port 5173 to keep the origin stable.
 
 ## Session settings
 

@@ -17,7 +17,7 @@
           <span class="username">{{ auth.admin?.username }}</span>
           <span class="user-label">Administrator</span>
         </div>
-        <button class="logout-btn" @click="handleLogout" title="Sign out">
+        <button class="logout-btn" @click="auth.logout()" title="Sign out">
           <el-icon><SwitchButton /></el-icon>
         </button>
       </div>
@@ -35,15 +35,8 @@
 
 <script setup>
 import { useAuthStore } from '@/stores/auth'
-import { useRouter } from 'vue-router'
 
 const auth = useAuthStore()
-const router = useRouter()
-
-function handleLogout() {
-  auth.logout()
-  router.push('/login')
-}
 </script>
 
 <style scoped>

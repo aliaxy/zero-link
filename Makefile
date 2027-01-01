@@ -15,7 +15,7 @@ export
 # Record tool failures in CI while preserving direct local commands.
 ci_phase = $(if $(ZERO_LINK_TEST_RESULTS),bash tests/ci/phase.sh $(1))
 
-.PHONY: vulncheck build-services compose-check web-install-frozen
+.PHONY: vulncheck build-services compose-check web-install-frozen web-test-session
 .PHONY: check test-race infra-up infra-down migrate-up migrate-down run-api run-rpc test test-integration test-e2e lint fmt install-hooks web-install web-dev web-build web-preview compose-build compose-up compose-down compose-logs
 
 infra-up:
@@ -132,6 +132,9 @@ web-install:
 
 web-dev:
 	cd web/admin && pnpm dev
+
+web-test-session:
+	pnpm --dir web/admin run test:session
 
 web-build:
 	$(call ci_phase,web-build) pnpm --dir web/admin build

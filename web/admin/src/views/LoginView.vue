@@ -32,17 +32,16 @@
             autocomplete="current-password"
             :prefix-icon="Lock"
             show-password
-            @keyup.enter="handleLogin"
           />
         </el-form-item>
 
+        <p v-if="message" class="login-error" role="alert">{{ message }}</p>
         <el-button
           type="primary"
           size="large"
           :loading="loading"
           style="width: 100%; margin-top: 4px"
           native-type="submit"
-          @click="handleLogin"
         >
           Sign In
         </el-button>
@@ -53,16 +52,15 @@
 
 <script setup>
 import { ref } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
 import { User, Lock } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 
-const router = useRouter()
-const route = useRoute()
 const auth = useAuthStore()
 
 const formRef = ref(null)
 const loading = ref(false)
+const message = ref(auth.reason === 'OUTCOME_UNKNOWN'
+  ? 'Your session could not be confirmed. Please sign in again.' : '')
 const form = ref({ username: '', password: '' })
 
 const rules = {
@@ -71,12 +69,21 @@ const rules = {
 }
 
 async function handleLogin() {
-  await formRef.value.validate()
+  if (loading.value) return
   loading.value = true
+  message.value = ''
   try {
+    if (!await formRef.value.validate().catch(() => false)) return
     await auth.login(form.value.username, form.value.password)
-    const redirect = route.query.redirect ?? '/links'
-    router.push(redirect)
+  } catch (error) {
+    const messages = {
+      INVALID_CREDENTIALS: 'Incorrect username or password.',
+      RATE_LIMITED: 'Too many attempts. Try again later.',
+      ORIGIN_REJECTED: 'Check the configured sign-in origin.',
+      SERVICE_UNAVAILABLE: 'Sign-in is temporarily unavailable. Try again later.',
+    }
+    message.value = messages[error.code] ?? 'Sign-in could not be confirmed. Please try again.'
+    form.value.password = ''
   } finally {
     loading.value = false
   }
@@ -84,6 +91,12 @@ async function handleLogin() {
 </script>
 
 <style scoped>
+.login-error {
+  color: var(--color-destructive);
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
 .login-page {
   min-height: 100vh;
   display: flex;

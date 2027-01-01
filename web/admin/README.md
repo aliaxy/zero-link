@@ -43,7 +43,32 @@ Start the dev server (proxies `/api/*` and `/:code` to link-api):
 make web-dev
 ```
 
-Open `http://localhost:5173`.
+Open `http://localhost:5173`. The dev server requires this port to match the
+[API origin and cookie path](../../docs/10-local-development.md#session-settings).
+
+## Sessions
+
+Use a modern browser with site storage, Web Locks and BroadcastChannel.
+The application calls `/api/admin` on the same origin. The API sets an
+HttpOnly cookie and returns an access token that stays in memory. Login,
+recovery and logout use a separate client without Bearer interceptors.
+
+One tab rotates at a time. Tabs share the new access token through
+BroadcastChannel. Local storage holds only non-secret coordination IDs,
+a phase, an optional public pause reason and a pending logout flag. The
+client uses the HTTP `Date` header when present to account for device clock
+skew. The server enforces all deadlines. Losing a rotation response
+requires a fresh login. When sign-out fails, reconnect or retry sign-out
+before logging in again. Background restoration and visibility checks do
+not count as foreground activity.
+
+Only `401 ACCESS_EXPIRED` triggers renewal on a protected request.
+Queries can run once more. Check the latest state before resubmitting
+a write. Signs of temporary failure hide the protected page until recovery.
+
+Run `make web-test-session` at the repository root for the
+[deterministic checks](../../docs/12-testing-strategy.md#frontend-session-tests).
+Real browser acceptance is scheduled for M1-08.
 
 ## Build
 
@@ -55,8 +80,8 @@ Output lands in `web/admin/dist/` (ignored by Git).
 
 ## Environment Variables
 
-| Variable               | Default                  | Description                                 |
-| ---------------------- | ------------------------ | ------------------------------------------- |
-| `VITE_API_BASE_URL`    | `/api`                   | Prefix for API calls (Vite proxy strips it) |
-| `VITE_API_TARGET`      | `http://127.0.0.1:8080`  | link-api address for Vite proxy             |
-| `VITE_SHORT_LINK_BASE` | `window.location.origin` | Base URL shown in short link preview        |
+| Variable               | Default                  | Description                                  |
+| ---------------------- | ------------------------ | -------------------------------------------- |
+| `VITE_API_BASE_URL`    | `/api`                   | Required same-origin prefix (Vite strips it) |
+| `VITE_API_TARGET`      | `http://127.0.0.1:8080`  | link-api address for Vite proxy              |
+| `VITE_SHORT_LINK_BASE` | `window.location.origin` | Base URL shown in short link preview         |

@@ -131,14 +131,15 @@
     <LinkFormDrawer
       v-model="drawerVisible"
       :link="editingLink"
-      @saved="fetchLinks"
+      @saved="fetchLinks(false)"
     />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, onMounted, onUnmounted } from 'vue'
+import { takeNavigationActivity } from '@/router'
+import { useRoute, useRouter } from 'vue-router'
 import { Plus, Search, Edit, Delete, DataLine } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { listLinks, deleteLink } from '@/api/links'
@@ -147,6 +148,7 @@ import LinkFormDrawer from '@/components/LinkFormDrawer.vue'
 import dayjs from 'dayjs'
 
 const router = useRouter()
+const route = useRoute()
 
 const links = ref([])
 const total = ref(0)
@@ -164,15 +166,17 @@ function debouncedFetch() {
   debounceTimer = setTimeout(fetchLinks, 350)
 }
 
-async function fetchLinks() {
+async function fetchLinks(foreground = true) {
   loading.value = true
   try {
     const params = { page: page.value, page_size: pageSize.value }
     if (keyword.value) params.keyword = keyword.value
     if (statusFilter.value !== null) params.status = statusFilter.value
-    const data = await listLinks(params)
+    const data = await listLinks(params, foreground !== false)
     links.value = data.items ?? []
     total.value = data.total ?? 0
+  } catch {
+    // Session and request errors are presented by the HTTP boundary.
   } finally {
     loading.value = false
   }
@@ -197,16 +201,21 @@ function goStats(row) {
 }
 
 async function handleDelete(row) {
-  await deleteLink(row.id)
-  ElMessage.success('Link deleted')
-  fetchLinks()
+  try {
+    await deleteLink(row.id)
+    ElMessage.success('Link deleted')
+    await fetchLinks(false)
+  } catch {
+    // Keep the row until a confirmed delete.
+  }
 }
 
 function formatDate(iso) {
   return dayjs(iso).format('MMM D, YYYY HH:mm')
 }
 
-onMounted(fetchLinks)
+onMounted(() => fetchLinks(takeNavigationActivity(route)))
+onUnmounted(() => clearTimeout(debounceTimer))
 </script>
 
 <style scoped>

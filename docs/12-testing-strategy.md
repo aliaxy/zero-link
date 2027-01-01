@@ -214,9 +214,23 @@ Check health and readiness, log in, create a link, compare its details with the
 302 destination and poll stats before updating or deleting it. Use only the access
 JWT as a bearer token. Use the rotated cookie and new access JWT after refresh.
 
-Browser login and renewal are separate M1 checks. Neither the isolated HTTP
-suite nor the frozen SPA build exercises the browser auth store. The
-[benchmark](adr/0005-redirect-benchmark.md) uses its own profile and isolated stack.
+The [benchmark](adr/0005-redirect-benchmark.md) uses its own profile and isolated stack.
+
+## Frontend session tests
+
+Run `make web-install-frozen`, `make web-test-session` and `make web-build`.
+The [Vitest suite](../web/admin/tests/session/) runs the Pinia store and Axios
+interceptors with isolated transports, clocks, locks and message queues. A barrier
+releases ten expired responses in two tabs. Require one refresh, at most one
+replay per query and no replayed writes. Test delayed responses and broadcasts
+across login and logout, confirmed and uncertain errors, pending logout across
+reloads and both expiry deadlines.
+
+The jsdom cases exercise the Element Plus login form, Vue routing, storage
+and protected view removal.
+They cannot demonstrate browser enforcement of cookie attributes, request
+origins or native cross-tab scheduling. Keep the [M1 browser rehearsal](22-m1-admin-sessions.md#local-browser-acceptance)
+separate. M1-07 adds the required CI check.
 
 ## Documentation And Smoke Asset Checks
 

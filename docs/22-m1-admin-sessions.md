@@ -1,7 +1,7 @@
 # M1 · Admin sessions
 
 **Status** — Design agreed against `adddd72`. M1-01 through M1-04 passed local acceptance.
-M1-05 is in progress.
+M1-05 has [working-tree results](#m1-05-local-results) pending a clean revision.
 [M0 acceptance](21-m0-verification.md#acceptance-review) established a reproducible backend.
 M1 must demonstrate a working browser session, including what happens when two requests
 try to refresh it and when the owner changes the password during a refresh.
@@ -153,7 +153,7 @@ deployment until the API, SPA, examples and tests agree. New commands below are 
 | [x]  | [M1-02 · Schema](#m1-02-review-and-migrate-session-storage)          | 01         | [`d860df3`](#m1-02-local-results)        |
 | [x]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | [`e11667e`](#m1-03-local-results)        |
 | [x]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | [`96bd9af`](#m1-04-local-results)        |
-| [ ]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | Simulated tabs and refresh counts        |
+| [ ]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | [Working tree](#m1-05-local-results)     |
 | [ ]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | Password change and session invalidation |
 | [ ]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | Local checks and runner failure tests    |
 | [ ]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | Browser pass and cutover rehearsal       |
@@ -347,6 +347,25 @@ Check that background recovery cannot extend idle time.
 
 **Rollback** — Revert the affected UI and tests together before cutover. Never fall back to
 persistent token storage or deploy a client built for a different API revision.
+
+#### M1-05 local results
+
+**Working tree based on `96bd9af`** — `make web-install-frozen`, `make web-test-session`
+(73 tests in four files) and `make web-build` passed. Vite reported a main JavaScript
+chunk above 500 kB. The [concurrency tests](../web/admin/tests/session/concurrency.test.js)
+released ten expired responses across two simulated tabs. Eight queries each ran once
+more after one shared refresh. Neither write was replayed. Late responses and missed
+broadcasts could not revive a revoked session or replace a newer login.
+
+The [recovery tests](../web/admin/tests/session/recovery.test.js) covered malformed
+responses, uncertain writes and rotation, offline logout across reloads, quota errors,
+dependency failures, idle activity and absolute expiry. The [login form](../web/admin/tests/session/login.test.js)
+and [router](../web/admin/tests/session/routing.test.js) ran in jsdom. They verified
+duplicate submission prevention, password correction, recovery before navigation,
+removal of protected views and rejection of unsupported environments.
+
+Repeat the three commands on a clean revision before marking M1-05 complete.
+Real cookie enforcement and native cross-tab behavior remain in M1-08.
 
 ### M1-06 Add the password dialog
 

@@ -190,6 +190,8 @@ async function submit() {
     ElMessage.success(isEdit.value ? 'Link updated' : 'Link created')
     visible.value = false
     emit('saved')
+  } catch {
+    // Keep the form available for an explicit retry.
   } finally {
     loading.value = false
   }

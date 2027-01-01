@@ -79,8 +79,9 @@ See [observability](09-observability-design.md) for signal limitations.
 
 Build separately with `make web-install-frozen` and `make web-build`. Serve
 `web/admin/dist/` with a static server configured for SPA routes and the chosen
-API base. Recreate the development proxy's `/api` rewrite if using that prefix.
-The API image does not serve these files. Browser session compatibility is M1 work.
+same-origin `/api` rewrite. The API image does not serve these files.
+The SPA requires a secure context, site storage, Web Locks and BroadcastChannel.
+Keep cutover gated on the [browser rehearsal](22-m1-admin-sessions.md#local-browser-acceptance).
 
 ### Shutdown and recovery
 

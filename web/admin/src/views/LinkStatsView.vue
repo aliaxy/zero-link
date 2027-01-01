@@ -65,6 +65,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { takeNavigationActivity } from '@/router'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { getLink, getLinkStats } from '@/api/links'
@@ -98,22 +99,25 @@ function disabledDate(d) {
   return dayjs(d).diff(dayjs(from), 'day') > 90
 }
 
-async function fetchStats() {
+async function fetchStats(foreground = true) {
   loading.value = true
   try {
     const [from, to] = dateRange.value ?? [defaultFrom, defaultTo]
-    const data = await getLinkStats(route.params.id, { from, to })
+    const data = await getLinkStats(route.params.id, { from, to }, foreground !== false)
     items.value = data.items ?? []
+  } catch {
+    // Preserve the last confirmed result on failure.
   } finally {
     loading.value = false
   }
 }
 
 onMounted(async () => {
-  const link = await getLink(route.params.id).catch(() => null)
+  const link = await getLink(route.params.id, takeNavigationActivity(route)).catch(() => null)
+  if (!link) return
   linkCode.value = link?.code ?? route.params.id
   linkDescription.value = link?.description ?? ''
-  await fetchStats()
+  await fetchStats(false)
 })
 </script>
 
