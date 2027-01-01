@@ -154,6 +154,25 @@ runs fail verification. Compare two separate `make test-e2e` invocations for fre
 stores. Repetition inside one test process shares setup. See the [M0 evidence](21-m0-verification.md)
 and [report format](adr/0003-test-execution.md). Keep raw events private.
 
+### Startup validation
+
+Run `make test-integration` for the [startup regression](../tests/internal/testenv/startup_test.go).
+The supervisor starts a valid pair with a 32-character secret, a one-second TTL and
+both API quotas set to one. It verifies readiness and both health counters.
+The test changes one setting at a time in private copies with separate service
+and metrics ports. This exercises the compiled
+binaries even when the normal [fixture writer](../tests/internal/testenv/fixtures.go)
+would reject the inputs.
+
+The eight cases cover a 27-character API secret, an empty RPC salt and zero and negative
+values for each of the TTL, redirect quota and login quota. Each process must exit with
+status 1, emit one field-only `logx` error on stderr, leave stdout empty and accept
+no TCP probes on either port. A timeout, an unrelated startup error or a failed probe
+setup cannot satisfy the assertion.
+Use `make test` for the [unit tests](../services/link-api/pkg/configvalidator/configvalidator_test.go)
+covering boundary values, multiple failures and redaction. The HTTP-only `make test-e2e`
+target exercises a valid stack and omits the negative process cases.
+
 ## End-To-End Smoke Tests
 
 For a manual test on a disposable instance, use the [HTTP examples](../tests/httpyac/README.md).
