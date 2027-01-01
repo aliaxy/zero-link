@@ -74,11 +74,11 @@ will establish the first performance baseline, so no before-and-after comparison
 
 A Docker socket failure produced a nonzero exit, zero tests and a fixed diagnostic.
 Replaying the summary step with local success and failure reports preserved both outcomes.
-The Darwin host could not build the Linux-specific Nix evaluation dependency. The hosted
-runner still needs to validate the Linux bootstrap.
+The Darwin host could not build the Linux-specific Nix evaluation dependency.
 
-Hosted verification is pending. Add the PR run and main push run links, job summaries, cache
-states and measured timings here after both triggers run. Inspect each artifact before accepting CI.
+The [main push for `b4688c7`](https://github.com/aliaxy/zero-link/actions/runs/53125554873)
+passed all six jobs on the hosted runner, including Linux bootstrap. PR verification is pending.
+Record the PR link, job summaries, cache states and timings and inspect each artifact before accepting CI.
 
 ## Rollback
 

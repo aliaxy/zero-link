@@ -1,7 +1,8 @@
 # M0 · Reproducible engineering baseline
 
 **Status** — Planned against `ed37de4`. M0-01 merged in `3cc82d2`, M0-02 in `4eb606d`
-and M0-03 in `6c85869`. The commands below describe the intended result of each task.
+and M0-03 in `6c85869`. M0-04 merged in `b4688c7`. The main push passed all six jobs.
+PR verification is pending. The commands below describe the intended result of each task.
 See the [delivery plan](19-evolution-implementation-plan.md)
 for workflow and later milestones, and the [design notes](18-optimization-and-agent-evolution.md)
 for the business problems that motivate the baseline.
