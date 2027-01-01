@@ -166,8 +166,8 @@ export function defineAuthStore(platform = browserSession, api = createSessionAp
         hide('signed-out', error.code)
       } else if (error.status === 503 || error.code === 'NETWORK_ERROR' || error.code === 'OUTCOME_UNKNOWN') {
         const code = error.code === 'OUTCOME_UNKNOWN' ? 'OUTCOME_UNKNOWN' : 'SERVICE_UNAVAILABLE'
-        mark('paused', request.epoch, code)
         hide('temporary-failure', code)
+        mark('paused', request.epoch, code)
       } else {
         return
       }
@@ -194,8 +194,8 @@ export function defineAuthStore(platform = browserSession, api = createSessionAp
         const safe = (error.status === 503 && error.code === 'SERVICE_UNAVAILABLE')
           || (error.status === 429 && error.code === 'RATE_LIMITED')
         if (!loginRequest && safe) {
-          mark('paused', operation.epoch, error.code)
           hide('temporary-failure', error.code)
+          mark('paused', operation.epoch, error.code)
         } else {
           const terminal = error.status === 401 || (loginRequest && [400, 403, 429].includes(error.status))
           mark(terminal || safe ? 'out' : 'blocked')
@@ -254,6 +254,7 @@ export function defineAuthStore(platform = browserSession, api = createSessionAp
     }
 
     function finishPasswordChange(code) {
+      hide('signed-out', code)
       mark(code === 'PASSWORD_CHANGED' ? 'out' : 'blocked', env.id(), code)
       env.markPasswordChange(false)
       sync()
@@ -299,8 +300,8 @@ export function defineAuthStore(platform = browserSession, api = createSessionAp
     function logout() {
       if (!env) return
       if (!env.pending() && changedLogin(env.read())) return
-      if (!env.pending()) env.markPending(true)
       hide('pending-logout')
+      if (!env.pending()) env.markPending(true)
       env.send({ type: 'sync' })
       return finishLogout()
     }

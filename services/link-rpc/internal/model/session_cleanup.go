@@ -43,7 +43,7 @@ func (s *SessionStore) Cleanup(ctx context.Context) error {
 
 func (s *SessionStore) purge(ctx context.Context, item dueSession) error {
 	return s.transact(ctx, func(tx *sql.Tx) error {
-		_, err := lockOwner(ctx, tx, item.owner)
+		_, err := s.lockOwner(ctx, tx, item.owner)
 		if errors.Is(err, ErrSessionDenied) {
 			return nil
 		}

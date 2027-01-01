@@ -374,7 +374,9 @@ Fetches the authenticated administrator profile by administrator ID.
 
 ### ChangePassword
 
-Verifies the old password, hashes the new password with bcrypt, and updates `admin_user.password_hash`.
+This internal RPC verifies the old password and commits the new bcrypt hash and
+revocation of all owner sessions in one transaction. The HTTP route uses
+`ChangeSessionPassword` to also require a live session.
 
 Input:
 
@@ -384,9 +386,9 @@ Input:
 
 Errors:
 
-- `InvalidArgument` for an empty old or new password.
-- `Unauthenticated` for an inactive administrator or incorrect old password.
-- `NotFound` when the administrator lookup fails.
+- `InvalidArgument` for a nonpositive ID, an empty password or a replacement over 72 bytes.
+- `Unauthenticated` for a missing or inactive owner, stale verification or an incorrect old password.
+- `Aborted` for a storage failure before commit and `Unknown` when the commit outcome is uncertain.
 
 ### CreateShortLink
 

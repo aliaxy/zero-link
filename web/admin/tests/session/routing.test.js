@@ -105,7 +105,7 @@ function stubSessionPrimitives() {
   vi.stubGlobal('BroadcastChannel', class { postMessage() {} close() {} })
 }
 
-it('only persists a flag while the password change is in flight', async () => {
+it('sets and resets a non-secret flag around a password change', async () => {
   stubSessionPrimitives()
   const result = deferred()
   const store = defineAuthStore(browserSession, {
@@ -119,7 +119,7 @@ it('only persists a flag while the password change is in flight', async () => {
   expect(exposed).toBe(false)
   result.resolve()
   await changing
-  expect(localStorage.getItem('zl_pending_password') === null).toBe(true)
+  expect(localStorage.getItem('zl_pending_password')).toBe('0')
   expect(store.reason).toBe('PASSWORD_CHANGED')
   store.$dispose()
 })
@@ -137,6 +137,112 @@ it('never stores grants or owner details in real web storage', async () => {
   expect(localStorage.getItem('zl_pending_logout')).toBe('1')
   expect(/test-access|username|owner/.test(JSON.stringify(localStorage))).toBe(false)
   store.$dispose()
+})
+
+function exhaustStorage() {
+  const set = Storage.prototype.setItem
+  return vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
+    const current = this.getItem(key)
+    if (current === null || value.length > current.length) throw new DOMException('Full', 'QuotaExceededError')
+    set.call(this, key, value)
+  })
+}
+
+it('keeps logout pending across a reload when offline and out of storage space', async () => {
+  stubSessionPrimitives()
+  const refresh = vi.fn(async () => session().data)
+  const logout = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined)
+  const open = () => defineAuthStore(browserSession, { refresh, logout })(createPinia())
+  const tab = open()
+  await tab.start()
+  const quota = exhaustStorage()
+  try {
+    await tab.logout()
+    expect(tab.phase).toBe('pending-logout')
+    expect(tab.admin).toBeNull()
+    tab.$dispose()
+    const reloaded = open()
+    await reloaded.start()
+    expect(reloaded.phase).toBe('signed-out')
+    expect(logout).toHaveBeenCalledTimes(2)
+    expect(refresh).toHaveBeenCalledTimes(1)
+    reloaded.$dispose()
+  } finally {
+    quota.mockRestore()
+  }
+})
+
+it.each(['SERVICE_UNAVAILABLE', 'OUTCOME_UNKNOWN', 'PASSWORD_CHANGED', 'PASSWORD_UNCERTAIN'])(
+  'locks every tab when the session marker cannot grow after %s', async (reason) => {
+    stubSessionPrimitives()
+    const api = {
+      refresh: async () => session().data,
+      changePassword: async () => {
+        if (reason === 'PASSWORD_UNCERTAIN') throw Object.assign(new Error(), { code: 'OUTCOME_UNKNOWN' })
+      },
+    }
+    const open = () => defineAuthStore(browserSession, api)(createPinia())
+    const tab = open()
+    await tab.start()
+    const quota = exhaustStorage()
+    try {
+      if (reason === 'PASSWORD_CHANGED') await tab.changePassword(passwordFields)
+      else if (reason === 'PASSWORD_UNCERTAIN') {
+        await expect(tab.changePassword(passwordFields)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' })
+      } else tab.rejectRequest(tab.authorize(), { status: 503, code: reason })
+      expect(tab.admin).toBeNull()
+      expect(tab.reason).toBe(reason)
+      expect(() => tab.authorize()).toThrow('SESSION_CHANGED')
+      const peer = open()
+      await peer.start()
+      expect(peer.reason).toBe(reason)
+      expect(peer.isLoggedIn).toBe(false)
+      peer.$dispose()
+    } finally {
+      quota.mockRestore()
+      tab.$dispose()
+    }
+  },
+)
+
+it('retains a concurrent logout when a password reply is lost at full quota', async () => {
+  stubSessionPrimitives()
+  let tail = Promise.resolve()
+  navigator.locks.request = (_, work) => {
+    const task = tail.then(work)
+    tail = task.catch(() => {})
+    return task
+  }
+  const started = deferred()
+  const reply = deferred()
+  const logout = vi.fn()
+  const api = {
+    refresh: async () => session().data,
+    changePassword: async () => {
+      started.resolve()
+      await reply.promise
+      throw Object.assign(new Error(), { code: 'OUTCOME_UNKNOWN' })
+    },
+    logout,
+  }
+  const tab = defineAuthStore(browserSession, api)(createPinia())
+  await tab.start()
+  const quota = exhaustStorage()
+  try {
+    const changing = tab.changePassword(passwordFields)
+    await started.promise
+    const signingOut = tab.logout()
+    reply.resolve()
+    await expect(changing).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' })
+    await signingOut
+    expect(logout).toHaveBeenCalledTimes(1)
+    expect(tab.phase).toBe('signed-out')
+    expect(tab.reason).toBe('PASSWORD_UNCERTAIN')
+    expect(localStorage.getItem('zl_pending_logout')).toBe('0')
+  } finally {
+    quota.mockRestore()
+    tab.$dispose()
+  }
 })
 
 it('keeps a visible sign-out retry after switching away and back', async () => {

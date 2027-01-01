@@ -56,6 +56,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	if err != nil {
 		panic("invalid session MySQL configuration")
 	}
+	ownerLocation := cfg.Loc
 	cfg.Loc, cfg.ParseTime = time.UTC, true
 	connector, err := mysql.NewConnector(cfg)
 	if err != nil {
@@ -63,7 +64,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	}
 	primary := sql.OpenDB(connector)
 	primary.SetMaxOpenConns(16)
-	sessions := model.NewSessionStore(primary, time.Now,
+	sessions := model.NewSessionStore(primary, ownerLocation, time.Now,
 		time.Duration(c.Session.IdleSeconds)*time.Second, time.Duration(c.Session.AbsoluteSeconds)*time.Second,
 	)
 	rootCtx, rootCancel := context.WithCancel(context.Background())
