@@ -12,7 +12,7 @@
   ];
 
   enterTest = ''
-    for tool in go gopls dlv golangci-lint golangci-lint-langserver httpyac node pnpm; do
+    for tool in go gopls dlv golangci-lint golangci-lint-langserver httpyac node pnpm govulncheck; do
       command -v "$tool"
     done
     migrate -help 2>&1 | grep -qw mysql

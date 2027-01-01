@@ -23,7 +23,7 @@ Continue using `make infra-up` and `make infra-down` for MySQL and Redis.
 | `devenv tasks run zero:test-e2e`         | Verify the HTTP lifecycle with local Docker.                                                  |
 | `devenv tasks run zero:build-services`   | Compile both services without installing frontend dependencies.                               |
 | `devenv tasks run zero:build-spa`        | Install the frozen pnpm lockfile and build the admin SPA.                                     |
-| `devenv tasks run zero:compose-check`    | Validate both Compose files using example values.                                             |
+| `devenv tasks run zero:compose-check`    | Scan shipped Go binaries and validate both Compose files using example values.                |
 | `devenv tasks run zero:build`            | Build both Go binaries in `bin/` and the SPA in `web/admin/dist/` after `make web-install`.   |
 | `devenv --profile codegen shell`         | Add goctl, protoc and both Go plugins. Generation remains manual.                             |
 | `devenv --profile rpc shell`             | Add grpcurl and grpcui for interactive RPC inspection.                                        |
@@ -55,11 +55,35 @@ in local YAML files, override their probes in `devenv.local.nix` as well.
 
 ### Maintaining the environment
 
-`devenv.yaml` pins the nixpkgs revision. Keep `devenv.lock` in version control.
-For a toolchain upgrade, change the revision, run `devenv update` and verify the
-tools again. For optional local packages, copy `devenv.local.nix.example` to
+`devenv.yaml` tracks `nixpkgs-unstable`. Commit `devenv.lock` to pin the exact
+revision used by the team. The Go module uses the default Go package from this
+revision. To upgrade, run `devenv update nixpkgs`, then check `go version` in
+a fresh shell. Keep `go.mod` and both service Dockerfile builders aligned with
+that version. Verify the frontend build too, since Node.js and pnpm share the
+same nixpkgs input.
+
+For optional local packages, copy `devenv.local.nix.example` to
 `devenv.local.nix`. Keep credentials in the ignored local files listed below.
 The Makefile continues to load `.env.local` at runtime.
+
+### Checking Go vulnerabilities
+
+`make check` runs `make vulncheck` without Docker. It checks the module including
+tests with the `integration,bench` tags and separately checks the Linux health
+probe. Run `make vulncheck-probe` to check just the probe. Both scans require
+access to the Go vulnerability database.
+
+The RPC builder compiles the probe from the root module. Update it with
+`go get -tool github.com/grpc-ecosystem/grpc-health-probe@<version>`, then run
+`go mod tidy` and review the shared gRPC dependencies. A versioned `go install`
+would bypass the repository's module graph.
+
+Run `make vulncheck-images` with Docker Buildx to scan the Go executables
+in the final API and RPC stages, including `/bin/grpc-health-probe`. The
+`make compose-check` target requires this image scan. The scan exports temporary
+files without starting services or validating Compose configuration.
+A failed build, missing executable, scanner error or finding fails the check.
+The scan covers the current builder platform and excludes Alpine system packages.
 
 ## Local Files
 
@@ -103,7 +127,7 @@ make test-race         # unit tests with race detection and coverage
 make test-e2e          # isolated HTTP suite (local Docker daemon)
 make test-integration  # unit tests, then store and HTTP suites
 make build-services    # compile both services without the SPA
-make compose-check     # validate infrastructure and deployment configuration
+make compose-check     # scan shipped Go binaries and validate both Compose files
 make web-install-frozen # install the SPA dependencies exactly as locked
 make web-install
 make web-dev
@@ -114,7 +138,7 @@ make web-preview
 The [GitHub Actions workflow](adr/0004-github-actions.md) uses the same Make targets.
 devenv provides actionlint, ShellCheck and govulncheck. The vulnerability scan uses the
 Go vulnerability database and requires network access. Findings and scanner errors both fail
-`make check`. See the [current blocker](adr/0004-github-actions.md#verification).
+`make check`. See the [verification results](adr/0004-github-actions.md#verification).
 When `CI` is set, Make skips `.env.local`. The Compose check uses `.env.compose.example` for the full stack.
 
 The verification targets override `GOFLAGS` to keep local filters and tags out of the results.

@@ -13,7 +13,7 @@ zero-link is a go-zero-oriented short-link system. Stages 1–8 are complete.
 
 ## Requirements
 
-- Go 1.26.3 or newer.
+- Go 1.27.5 or newer.
 - Node.js 22 and pnpm.
 - Docker with Compose support.
 - Optional: Nix and devenv 2.x for the pinned development toolchain.
@@ -70,12 +70,14 @@ Open `http://localhost:5173` and sign in with the seeded administrator (`admin` 
 
 Run lint, workflow checks, unit tests and vulnerability scanning.
 Run the race check separately for unit coverage.
-The [current dependency findings](docs/adr/0004-github-actions.md#verification) block `make check`.
 
 ```bash
 make check
 make test-race
 ```
+
+`make check` includes source vulnerability checks. Run `make vulncheck-images` with Docker
+Buildx to [scan the three shipped Go executables](docs/10-local-development.md#checking-go-vulnerabilities).
 
 With a local Docker daemon, `make test-e2e` builds both services and runs the HTTP suite
 against disposable MySQL and Redis containers. No Compose stack, local configuration files

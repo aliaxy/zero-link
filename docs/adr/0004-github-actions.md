@@ -32,8 +32,10 @@ The runner discards raw command output.
 Use the corresponding Make target for interactive troubleshooting.
 
 Quality runs `make vulncheck` after unit tests. The version in the locked nixpkgs checks the Go
-module with tests and the `integration,bench` tags. Any scanner error or reachable finding
-blocks Quality. Use `make vulncheck` locally for full details. Version probes run only for tools
+module with tests and the `integration,bench` tags and separately checks the health probe.
+Any scanner error or reachable finding blocks Quality. Compose also scans all three shipped
+Go binaries from the final Docker stages. See the [scan scope](../10-local-development.md#checking-go-vulnerabilities).
+Use `make vulncheck` locally for full source scan details. Version probes run only for tools
 used by the job, so a pnpm probe cannot prevent the backend build.
 
 ## Evidence
@@ -60,11 +62,15 @@ The SPA used a fresh tree of tracked files. Negative tests covered empty reports
 unexpected free text, partial and invalid profiles, missing parent directories, individual
 tool failures and simultaneous command and cleanup failures.
 
-**Quality is blocked.** With the 2026-12-16 database snapshot, govulncheck 1.3.0 reported
+**Initial Quality failure.** With the 2026-12-16 database snapshot, govulncheck 1.3.0 reported
 41 reachable findings across nine modules and the Go 1.26.3 standard library.
 The scanner returned 3 and Make returned 2 after all unit tests passed.
-A separate dependency maintenance task must upgrade the toolchain and affected modules,
-repeat all six jobs and check the impact on the performance baseline. Keep this gate strict.
+
+**Local recovery.** With the same database snapshot, govulncheck 1.11.0 reproduced the
+same 41 IDs on the old code. After the Go 1.27.5 upgrade and dependency fixes in `d6c8384`,
+the module, probe source and all three shipped Go binaries had no findings.
+The local checks for all six jobs passed with both branches combined. M0-05 and M0-06
+will establish the first performance baseline, so no before-and-after comparison is available.
 
 A Docker socket failure produced a nonzero exit, zero tests and a fixed diagnostic.
 Replaying the summary step with local success and failure reports preserved both outcomes.
