@@ -4,6 +4,7 @@ package integration_test
 
 import (
 	"crypto/rand"
+	_ "embed"
 	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
@@ -50,7 +51,56 @@ func cookiePost(t *testing.T, client *http.Client, path string) *http.Response {
 	return sendRequest(suiteCtx, t, client, http.MethodPost, path, nil, "", nil)
 }
 
-func readSession(t *testing.T, resp *http.Response) string {
+//go:embed testdata/session.json
+var sessionContract []byte
+
+// Match the exact wire keys and JSON types consumed by the SPA. Never print values.
+func matchesSessionContract(expected, actual any, secrets []string) bool {
+	switch shape := expected.(type) {
+	case map[string]any:
+		fields, ok := actual.(map[string]any)
+		if !ok || len(fields) != len(shape) {
+			return false
+		}
+		for key, value := range shape {
+			if key == "refresh_token" || !matchesSessionContract(value, fields[key], secrets) {
+				return false
+			}
+		}
+		return true
+	case string:
+		value, ok := actual.(string)
+		for _, secret := range secrets {
+			if strings.Contains(value, secret) {
+				return false
+			}
+		}
+		return ok
+	case float64:
+		_, ok := actual.(float64)
+		return ok
+	default:
+		return false
+	}
+}
+
+func TestSessionContractRejectsRefreshSecrets(t *testing.T) {
+	secrets := []string{"previous-fixture", "replacement-fixture"}
+	for _, tc := range []struct{ name, value string }{
+		{"previous", secrets[0]},
+		{"replacement", secrets[1]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			shape := map[string]any{"message": "ok"}
+			echo := map[string]any{"message": "unexpected " + tc.value}
+			if matchesSessionContract(shape, echo, secrets) {
+				t.Fatal("accepted an echoed refresh credential")
+			}
+		})
+	}
+}
+
+func readSession(t *testing.T, resp *http.Response, previous ...string) string {
 	t.Helper()
 	assertStatus(t, resp, 200)
 	cookies := resp.Cookies()
@@ -60,20 +110,31 @@ func readSession(t *testing.T, resp *http.Response) string {
 		resp.Header.Get("Cache-Control") != "no-store" {
 		t.Fatal("unsafe session cookie or cache policy")
 	}
+	var raw json.RawMessage
+	decodeJSON(t, resp, &raw)
+	var expected, actual any
+	if json.Unmarshal(sessionContract, &expected) != nil || json.Unmarshal(raw, &actual) != nil ||
+		!matchesSessionContract(expected, actual, append(previous, cookies[0].Value)) {
+		t.Fatal("unexpected session JSON contract")
+	}
 	var result struct {
 		Code string
 		Data struct {
-			Admin       struct{ ID int64 }
-			Access      string          `json:"access_token"`
-			AccessUntil time.Time       `json:"access_token_expires_at"`
-			Idle        time.Time       `json:"idle_expires_at"`
-			Absolute    time.Time       `json:"absolute_expires_at"`
-			Refresh     json.RawMessage `json:"refresh_token"`
+			Admin struct {
+				ID       int64
+				Username string
+			}
+			Access      string    `json:"access_token"`
+			AccessUntil time.Time `json:"access_token_expires_at"`
+			Idle        time.Time `json:"idle_expires_at"`
+			Absolute    time.Time `json:"absolute_expires_at"`
 		}
 	}
-	decodeJSON(t, resp, &result)
+	if json.Unmarshal(raw, &result) != nil {
+		t.Fatal("invalid session JSON values")
+	}
 	d := result.Data
-	if result.Code != "OK" || d.Admin.ID <= 0 || d.Access == "" || d.Refresh != nil ||
+	if result.Code != "OK" || d.Admin.ID <= 0 || d.Admin.Username == "" || d.Access == "" ||
 		d.AccessUntil.IsZero() || d.AccessUntil.After(d.Idle) || d.AccessUntil.After(d.Absolute) ||
 		d.Absolute.Unix() != cookies[0].Expires.Unix() {
 		t.Fatal("invalid session response")
@@ -84,7 +145,7 @@ func readSession(t *testing.T, resp *http.Response) string {
 func refreshSession(t *testing.T, client *http.Client) string {
 	t.Helper()
 	previous := sessionCookie(t, client)
-	token := readSession(t, cookiePost(t, client, "/admin/refresh"))
+	token := readSession(t, cookiePost(t, client, "/admin/refresh"), previous)
 	if next := sessionCookie(t, client); next == "" || next == previous {
 		t.Fatal("cookie did not rotate")
 	}
@@ -174,7 +235,7 @@ func TestConcurrentCookieRotation(t *testing.T) {
 	if first.StatusCode != 200 {
 		first, second = second, first
 	}
-	winner := readSession(t, first)
+	winner := readSession(t, first, previous)
 	assertCode(t, second, 401, "SESSION_INVALID")
 	assertSessionLost(t, winner)
 	assertSessionLost(t, token)

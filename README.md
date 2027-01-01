@@ -18,7 +18,7 @@ devenv shell
 make test-e2e
 ```
 
-For all six checks, follow the [CI command list](docs/adr/0004-github-actions.md#local-commands)
+For all seven checks, follow the [CI command list](docs/adr/0004-github-actions.md#local-commands)
 in the same shell. It includes the race check with CGO enabled.
 
 The HTTP suite builds both services, provisions disposable MySQL and Redis
@@ -63,4 +63,4 @@ run `make infra-down` when finished.
 - [Benchmark protocol](docs/adr/0005-redirect-benchmark.md) uses `devenv --profile bench shell` and isolated stores.
   Compare results with [Baseline A](docs/benchmarks/baseline-a.md) only under matching conditions.
 - [Architecture](docs/03-system-architecture.md) and [API contracts](docs/06-api-design.md) describe the services.
-- [Git workflow](docs/17-git-workflow.md) covers reviews and the six [CI jobs](.github/workflows/ci.yml).
+- [Git workflow](docs/17-git-workflow.md) covers reviews and the seven [CI jobs](.github/workflows/ci.yml).

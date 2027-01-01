@@ -4,7 +4,7 @@
 
 [M0-03](0003-test-execution.md) checks local execution. A shared build would let a failed
 frontend install hide backend failures. The [workflow](../../.github/workflows/ci.yml)
-runs six independent jobs on disposable Linux runners, with fail-fast disabled. Pull requests
+runs seven independent jobs on disposable Linux runners, with fail-fast disabled. Pull requests
 and pushes to main use the same checks. Keep repository access read-only and disable persisted
 checkout credentials. Deployment, benchmarks and branch protection are outside this change.
 
@@ -16,14 +16,15 @@ on the same runner image. A dependency cache miss says nothing about upstream Ni
 
 ## Local commands
 
-| Job               | Run in `devenv shell`                       |
-| ----------------- | ------------------------------------------- |
-| Quality           | `make check`                                |
-| Race and coverage | `CGO_ENABLED=1 make test-race`              |
-| Service build     | `make build-services`                       |
-| SPA build         | `make web-install-frozen && make web-build` |
-| Compose           | `make compose-check`                        |
-| Isolated E2E      | `make test-e2e`                             |
+| Job                    | Run in `devenv shell`                              |
+| ---------------------- | -------------------------------------------------- |
+| Quality                | `make check`                                       |
+| Race and coverage      | `CGO_ENABLED=1 make test-race`                     |
+| Service build          | `make build-services`                              |
+| SPA build              | `make web-install-frozen && make web-build`        |
+| Compose                | `make compose-check`                               |
+| Isolated E2E           | `make test-e2e`                                    |
+| Frontend Session Tests | `make web-install-frozen && make web-test-session` |
 
 `make check` includes actionlint, ShellCheck and the negative tests for the CI wrapper.
 For a local reproduction of a job, run `bash tests/ci/run.sh e2e .cache/ci-e2e` in devenv.
@@ -48,6 +49,15 @@ unit coverage for fourteen days using [artifact retention](https://github.com/ac
 Replay the original Go event stream through `testreport -public` before publishing. A successful
 `verified=true` describes the test stream only. The final phase and exit status describe the job.
 Keep tool, test, report, replay and cleanup exit codes separate.
+[Frontend Session Tests](../12-testing-strategy.md#frontend-session-tests) uses the same
+locked pnpm store as SPA build and a separate installation. Under the CI runner Vitest
+writes JSON to the private scratch directory. Derive counts from assertion records and
+validate the required test identities and concurrency counters before accepting the run.
+Publish only the fixed summary fields. Never include assertion text, file names, raw
+JSON, traces, screenshots, credentials or private configuration. The runner reports
+installation, test, report and cleanup statuses for the phases attempted and removes
+scratch files on exit. The first failing command determines the job result.
+
 For Actions without a numeric exit code, record the step name and its outcome.
 Preserve the primary error if cleanup also fails. Retain valid partial profiles from failed race tests with `coverage=partial`.
 Unit race detection excludes the separately compiled services.

@@ -5,7 +5,7 @@
 - Treat tests as executable specifications.
 - Keep unit tests fast and deterministic.
 - Separate integration tests from normal unit tests.
-- The SPA build checks compilation. M1 covers browser session verification.
+- SPA build checks compilation. Frontend Session Tests verifies session behavior without a browser.
 
 ## Unit Tests
 
@@ -233,7 +233,31 @@ an uncertain result. The isolated HTTP `TestPasswordRevokesSessions` separately
 checks both devices and login with the old and replacement passwords.
 These tests cannot demonstrate browser enforcement of cookie attributes, request
 origins or native cross-tab scheduling. Keep the [M1 browser rehearsal](22-m1-admin-sessions.md#local-browser-acceptance)
-separate. M1-07 adds the required CI check.
+separate.
+
+**Frontend Session Tests** runs independently of SPA build. The
+[shared synthetic response](../tests/integration/testdata/session.json) is the login
+and rotation contract. The isolated Go lifecycle checks real HTTP keys and JSON
+types, rejects extra fields and checks that the refresh cookie never appears in
+the payload. The [frontend contract test](../web/admin/tests/session/contract.test.js)
+feeds the same shape through Axios and Pinia, including one protected query after
+rotation. Keep both checks green when changing field names.
+
+To reproduce the full session job with its evidence checks, run the following in
+`devenv shell` with an unused output directory.
+
+```bash
+bash tests/ci/run.sh session .cache/ci-session
+```
+
+The [validator](../tests/ci/session-report.mjs) checks test identities, outcomes
+and totals against the private Vitest JSON. It requires the mandatory scenarios
+by file and full test name. Rename both together. Empty, skipped, incomplete,
+failed or inconsistent reports block the job. The two-tab case records observed
+counts in test metadata. Expect `expired=10 refreshes=1 query_replays=8 write_replays=0`.
+Check `verified=true`, the individual exits and `phase=complete exit=0` in
+`summary.txt`. A test failure still blocks the job when reporting or cleanup fails.
+See the [evidence policy](adr/0004-github-actions.md#evidence).
 
 ## Documentation And Smoke Asset Checks
 

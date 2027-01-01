@@ -1,7 +1,7 @@
 # M1 · Admin sessions
 
 **Status** — Design agreed against `adddd72`. M1-01 through M1-06 passed local acceptance.
-M1-07 is in progress.
+M1-07 has [local results](#m1-07-local-results) pending a clean revision and hosted checks.
 [M0 acceptance](21-m0-verification.md#acceptance-review) established a reproducible backend.
 M1 must demonstrate a working browser session, including what happens when two requests
 try to refresh it and when the owner changes the password during a refresh.
@@ -155,7 +155,7 @@ deployment until the API, SPA, examples and tests agree. New commands below are 
 | [x]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | [`96bd9af`](#m1-04-local-results)        |
 | [x]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | [`918d64c`](#m1-05-local-results)        |
 | [x]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | [`c8117ed`](#m1-06-local-results)        |
-| [ ]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | Local checks and runner failure tests    |
+| [ ]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | [Working tree](#m1-07-local-results)     |
 | [ ]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | Browser pass and cutover rehearsal       |
 
 Review schema, backfill and recovery before migration work. Follow the
@@ -430,6 +430,32 @@ teardown failures produce nonzero exits. Reserve both hosted runs for the [miles
 
 **Rollback** — Revert a broken runner change, preserve the local command and mark this gate
 incomplete until both triggers pass again. A successful SPA build alone cannot close M1.
+
+#### M1-07 local results
+
+**Working tree based on `c8117ed`** — `make check` and all seven
+[local CI jobs](adr/0004-github-actions.md#local-commands) passed. Every job reported
+`cleanup_exit=0` and `phase=complete exit=0`. Quality and Race each ran 148 tests
+and 137 subtests. Unit coverage was 27.4%. Isolated E2E passed 20 tests and 12
+subtests. The [HTTP checks](../tests/integration/session_test.go) matched the
+[synthetic fixture](../tests/integration/testdata/session.json) on login and rotation
+and checked for both previous and replacement refresh credentials.
+
+`make web-test-session` and the [session runner](../tests/ci/run.sh) passed 113 tests
+in eight files. The [two-tab test](../web/admin/tests/session/concurrency.test.js)
+recorded ten expired requests, one refresh, eight query replays and zero write replays.
+Installation, test execution, report verification and cleanup all exited with zero.
+
+The [validator](../tests/ci/session-report.mjs) rejected real Vitest output from empty,
+failing and skipped-only probes, plus a truncated report. The skipped-only probe exited
+zero in Vitest. [Report tests](../web/admin/tests/session/report.test.js) also rejected
+missing mandatory scenarios, duplicate assertions and inconsistent counters.
+[Runner tests](../tests/ci/run_test.sh) preserved test exit 23 when reporting and
+cleanup also failed with 19 and 17. A local replay of the workflow summary accepted
+success and rejected failures at each of the four stages.
+
+Repeat the gates on the clean revision. The milestone PR and the subsequent `main`
+push still need independent hosted evidence. Keep the seven-check exit item open.
 
 ### M1-08 Rehearse cutover and verify the browser
 

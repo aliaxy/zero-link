@@ -93,9 +93,13 @@ sets the refresh cookie and returns HTTP 200 with this `data` shape.
   "access_token_expires_at": "2026-06-17T08:00:00Z",
   "idle_expires_at": "2026-06-17T08:15:00Z",
   "absolute_expires_at": "2026-06-17T15:45:00Z",
-  "admin": { "id": 1, "username": "admin", "status": 1 }
+  "admin": { "id": 1, "username": "admin", "status": 1, "created_at": "2026-06-01T00:00:00Z" }
 }
 ```
+
+The SPA requires `id` and `username`. The [API definition](../services/link-api/api/link.api)
+marks `status` and `created_at` as optional. The current server emits both, so the
+[shared fixture](../tests/integration/testdata/session.json) records both for the wire check.
 
 ### POST /admin/refresh
 

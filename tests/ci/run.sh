@@ -42,8 +42,9 @@ make_phase() {
         read -r name code < "$ZERO_LINK_TEST_RESULTS/command.status"
         case "$name" in
             go-lint|go-lint-tagged|buf-lint|actionlint|shellcheck|runner-tests|govulncheck|\
-            build-services|infra-config|compose-config|web-install-frozen|web-build)
-                if [[ $code =~ ^[1-9][0-9]{0,2}$ ]]; then
+            build-services|infra-config|compose-config|web-install-frozen|web-build|web-test-session)
+                if [[ $code =~ ^[1-9][0-9]{0,2}$ ]] && (( code <= 255 )); then
+                    if [[ $job == session && $name == "$phase" ]]; then rc=$code; fi
                     phase=$name
                     printf 'command_exit=%s\n' "$code" >> "$summary"
                 fi ;;
@@ -60,6 +61,7 @@ case "$deps" in
         ;;
     pnpm)
         make_phase web-install-frozen
+        if [[ $job == session ]]; then printf 'install_exit=%d\n' "$rc" >> "$summary"; fi
         if (( rc )); then exit "$rc"; fi
         ;;
 esac
@@ -67,6 +69,18 @@ if [[ -n ${SETUP_STARTED:-} ]]; then
     printf 'setup_seconds=%d\n' "$(( $(date +%s) - SETUP_STARTED ))" >> "$summary"
 fi
 make_phase "$target"
+
+if [[ $job == session ]]; then
+    printf 'test_exit=%d\n' "$rc" >> "$summary"
+    if (( rc == 0 )); then phase=verify-report; fi
+    report=0
+    # Keep stdout and stderr private even if the reporting process fails.
+    node tests/ci/session-report.mjs "$ZERO_LINK_TEST_RESULTS/session.json" "$summary" || report=$?
+    if (( report == 0 )) && ! grep -qx 'verified=true' "$summary"; then report=1; fi
+    printf 'report_exit=%d\n' "$report" >> "$summary"
+    if (( rc )); then exit "$rc"; fi
+    if (( report )); then exit "$report"; fi
+fi
 
 # Only retain module-relative source locations and numeric counters. A failed
 # run can still provide useful partial coverage, but never report it as complete.

@@ -6,6 +6,7 @@ case "$1" in
     race)     deps=go;   suite=race; target=test-race ;;
     services) deps=go;               target=build-services ;;
     spa)      deps=pnpm;             target=web-build ;;
+    session)  deps=pnpm;             target=web-test-session ;;
     compose)  deps=none;             target=compose-check ;;
     e2e)      deps=go;   suite=e2e;  target=test-e2e ;;
     *) exit 64 ;;

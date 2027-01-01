@@ -4,7 +4,7 @@ import { deferred, deny, expired, invalid, ok, session, signedIn } from './harne
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
-it('coordinates ten expired responses across two tabs and never replays a write', async () => {
+it('coordinates ten expired responses across two tabs and never replays a write', async ({ task }) => {
   const { group, tabs } = await signedIn(2)
   const barrier = deferred()
   let queued = 0
@@ -21,12 +21,17 @@ it('coordinates ten expired responses across two tabs and never replays a write'
     return i < 8 ? http.get('/admin/links/' + i) : http.patch('/admin/links/' + i, { title: 'test' })
   })
   const results = await Promise.allSettled(batch)
-  expect(queued).toBe(10)
-  expect(group.count('/admin/refresh')).toBe(1)
+  const replays = group.calls.filter((call) => call.replay)
+  task.meta.concurrency = {
+    expired: queued,
+    refreshes: group.count('/admin/refresh'),
+    query_replays: replays.filter((call) => call.method === 'get').length,
+    write_replays: replays.filter((call) => call.method !== 'get').length,
+  }
+  expect(task.meta.concurrency).toEqual({ expired: 10, refreshes: 1, query_replays: 8, write_replays: 0 })
   expect(results.slice(0, 8).every((r) => r.value?.accepted)).toBe(true)
   expect(results.slice(8).map((r) => r.reason?.code)).toEqual(['RETRY_WRITE', 'RETRY_WRITE'])
   for (let i = 0; i < 10; i++) expect(group.count('/admin/links/' + i)).toBe(i < 8 ? 2 : 1)
-  expect(group.calls.filter((c) => c.replay && c.method !== 'get')).toHaveLength(0)
   expect(tabs.every((tab) => tab.notifications[0]?.includes('submit again'))).toBe(true)
 })
 

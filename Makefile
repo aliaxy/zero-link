@@ -134,7 +134,7 @@ web-dev:
 	cd web/admin && pnpm dev
 
 web-test-session:
-	pnpm --dir web/admin run test:session
+	$(call ci_phase,web-test-session) pnpm --dir web/admin run test:session $(if $(ZERO_LINK_TEST_RESULTS),--reporter=json --outputFile="$(ZERO_LINK_TEST_RESULTS)/session.json")
 
 web-build:
 	$(call ci_phase,web-build) pnpm --dir web/admin build
