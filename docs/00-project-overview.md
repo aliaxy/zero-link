@@ -6,8 +6,8 @@ zero-link is a short-link system built around go-zero. It should be more than a 
 product boundaries, local development support, deployment paths, and enough engineering discipline to evolve safely.
 
 The first product shape is an administrator-managed short-link platform. Administrators create and manage links, public
-visitors use short links for redirects, and operators can run the system locally or deploy it later through Docker
-Compose.
+visitors use short links for redirects, and operators can run the system locally or deploy the backend with [Docker Compose](11-deployment-design.md).
+The SPA runs separately. See [M0 verification](21-m0-verification.md) for current limitations.
 
 ## Goals
 

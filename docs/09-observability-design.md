@@ -10,6 +10,10 @@
 
 ## Logging
 
+Successful [API redirects](../services/link-api/internal/logic/redirect/redirectlogic.go)
+and [RPC resolutions](../services/link-rpc/internal/logic/linkservice/resolveshortlinklogic.go)
+can log the full destination. Redact URLs, identifiers and credentials before sharing logs or traces.
+
 Use structured logs via `logx.Infow` / `logx.Errorw`. The `caller=file:line` field is added automatically by go-zero
 logx — do not add explicit `func` fields.
 
@@ -39,7 +43,7 @@ Implemented structured log points:
 | link-api | `authmiddleware.go`         | admin authenticated                     | admin_id, username              |
 | link-api | `redirectlogic.go`          | redirect rpc failed                     | code, error                     |
 | link-api | `redirectlogic.go`          | redirect resolved                       | code, url                       |
-| link-rpc | `resolveshortlinklogic.go`  | resolve hit/miss/disabled/expired       | code, result                    |
+| link-rpc | `resolveshortlinklogic.go`  | resolve hit/miss/disabled/expired       | code, result, url on hit        |
 | link-rpc | `resolveshortlinklogic.go`  | resolve failed                          | code, error                     |
 | link-rpc | `authenticateadminlogic.go` | authenticate failed                     | username                        |
 | link-rpc | `authenticateadminlogic.go` | authenticate success                    | admin_id, username              |
@@ -61,9 +65,16 @@ Implemented business metrics (in `services/link-rpc/internal/metrics/`):
 - `zerolink_cleanup_deleted_rows_total{table}` — rows deleted by the retention cleanup runner; table values:
   visit_event, short_link, link_daily_stat.
 
-Prometheus HTTP endpoints:
+The [API metrics](../services/link-api/internal/metrics/metrics.go) include
+`zerolink_analytics_dropped_total` on queue overflow and
+`zerolink_analytics_queue_depth` sampled every 15 seconds. A missing series
+cannot establish zero loss. The RPC analytics counter covers daily upsert
+outcomes. Earlier failures can escape that count.
 
-- `link-api`: `http://127.0.0.1:9100/metrics` (go-zero framework metrics).
+Host development exposes the following endpoints. Both ports stay internal
+in full Compose.
+
+- `link-api`: `http://127.0.0.1:9100/metrics` (framework and queue metrics).
 - `link-rpc`: `http://127.0.0.1:9101/metrics` (framework + business metrics). `Middlewares.Prometheus: true` enables
   built-in gRPC RPC latency instrumentation.
 
@@ -79,21 +90,16 @@ Avoid labels containing raw URL, IP, user ID, or arbitrary short-code values.
 
 ## Tracing
 
-**Not yet implemented.** The design below describes the intended tracing model for a future stage.
+[Full Compose](11-deployment-design.md) starts Jaeger with OTLP enabled.
+The [API](../etc/link-api.compose.yaml) and [RPC](../etc/link-rpc.compose.yaml)
+set `Telemetry.Batcher` to `otlpgrpc`, `Endpoint` to `http://jaeger:4317`
+and `Sampler` to 1.0. The Jaeger UI uses host port 16686.
+Send a test redirect, then inspect the UI for both services and verify parentage
+before using spans to attribute latency. Configuration validation alone cannot
+establish trace delivery or database span coverage.
 
-Trace path:
-
-```text
-HTTP request -> link-api handler -> link-rpc method -> Redis/MySQL -> response
-```
-
-Trace spans should include:
-
-- Route pattern.
-- RPC method.
-- Cache hit or miss.
-- Database operation name.
-- Error status when failures occur.
+The host development YAML examples leave telemetry commented out. The RPC
+example also disables tracing middleware. Infrastructure Compose runs only the stores.
 
 ## Health Checks
 
@@ -103,16 +109,10 @@ Confirms the process is alive and can respond. It should not depend on MySQL or 
 
 ### readyz
 
-Checks whether the service can handle real traffic.
-
-For `link-api`:
-
-- RPC connectivity.
-
-For `link-rpc`:
-
-- MySQL ping.
-- Redis ping.
+The API calls `HealthService.Check`. The [RPC handler](../services/link-rpc/internal/logic/healthservice/checklogic.go)
+opens TCP connections to the configured MySQL and Redis endpoints. This tests
+reachability only. Authentication, schema, business data, Jaeger and queue
+delivery require separate checks.
 
 ## Troubleshooting Scenarios
 
@@ -139,9 +139,9 @@ Check:
 Check:
 
 - Analytics event failure metric.
-- Worker queue depth if a queue exists.
+- API queue depth and dropped-job counter.
 - MySQL insert errors.
-- Aggregation job duration.
+- Event insert and daily upsert failures in RPC logs.
 
 ### Admin Create Fails
 

@@ -2,8 +2,10 @@
 
 ## Goal
 
-Track the current zero-link implementation state and define the next safe handoff point. Stages 1–9 are
-complete.
+This document records the original Stages 1–9 and subsequent hardening.
+Earlier acceptance criteria describe the scope at delivery. See the
+[evolution plan](19-evolution-implementation-plan.md) and [M0 verification](21-m0-verification.md)
+for current checks, known gaps and next steps.
 
 ## Source Documents
 
@@ -19,9 +21,11 @@ This plan is derived from:
 - `docs/17-git-workflow.md`
 - `AGENTS.md`
 
-## Current Status
+## Stage History
 
-Stage 6 management UI is complete. The implementation includes:
+Stage 6 delivered a separate management UI. The original login flow expects
+`data.token`. The later dual-token API broke browser session setup, tracked in M1.
+The Stage 6 implementation included the following features.
 
 - Vue 3 + Vite + Element Plus admin SPA under `web/admin/`.
 - Apple HIG aesthetic: frosted glass sidebar, system blue accent, Geist Variable font.
@@ -60,8 +64,9 @@ Stage 5 analytics is complete. The implementation includes:
 - `VisitEventModel` and `LinkDailyStatModel` (goctl-generated plain sqlx models, no Redis cache).
 - `RecordVisit` RPC: IP hashing (HMAC-SHA256 + salt), device detection, visit event insert, daily PV upsert.
 - `GetLinkStats` RPC: date range validation (default 30 days, max 90 days), daily stat query.
-- `AnalyticsMiddleware` in `link-api`: wraps redirect route via `statusRecorder`, fires goroutine on 302 only with 3s
-  timeout context; non-302 responses are ignored.
+- The original `AnalyticsMiddleware` (`24d782b`) started one goroutine after each
+  302 and used a three-second context for `RecordVisit`. Stage C later replaced
+  that dispatch mechanism with a bounded worker pool.
 - `GET /admin/links/{id}/stats` endpoint returning daily PV/UV in standard envelope.
 - `Analytics.IPSalt` config in `link-rpc` only; never exposed to `link-api`.
 
@@ -139,7 +144,7 @@ Implementation notes:
 
 - `GET /healthz` and `GET /readyz` remain available.
 - `GET /{code}` returns 302/404/403/410 and is wrapped by `AnalyticsMiddleware`.
-- All management routes except login require Bearer token authentication.
+- All management routes except login and refresh require an access JWT.
 - API logic owns HTTP parsing, response envelopes, JWT creation, and JWT validation.
 - RPC logic owns credential verification, shared validation rules, and MySQL-backed business data.
 
@@ -202,52 +207,15 @@ service configuration patterns.
 
 ## Local Smoke Flow
 
-Run the following after entering the local development environment if needed:
-
-```bash
-make infra-up
-make migrate-up
-make run-rpc
-make run-api
-```
-
-Create local httpyac variables:
-
-```bash
-cp tests/httpyac/http-client.example.env.json tests/httpyac/http-client.private.env.json
-```
-
-Then verify health and management flows:
-
-```bash
-httpyac send tests/httpyac/health.http -e local --all
-httpyac send tests/httpyac/admin.http -e local -n login
-```
-
-After login, copy the returned `access_token` and `refresh_token` into
-`tests/httpyac/http-client.private.env.json` as `accessToken` and `refreshToken`. After creating a
-link, copy the returned ID into `linkId` before running detail, update, or delete requests.
-
-## Current Verification
-
-Run before merging changes:
-
-```bash
-make test
-golangci-lint run ./...
-docker compose -f deploy/docker-compose.infra.yml config --quiet
-go test -race ./...
-```
-
-Run full-stack integration tests (requires `make infra-up && make migrate-up` first):
-
-```bash
-make test-e2e
-```
+Use [local development](10-local-development.md) for persistent infrastructure
+and [HTTP smoke requests](../tests/httpyac/README.md) for login, refresh, redirect
+and statistics. The [isolated suite](12-testing-strategy.md#full-stack-integration-tests)
+needs only the development toolchain and local Docker.
 
 ## Stage 5 Acceptance
 
-Stage 5 analytics implementation is accepted when:
+Stage 5 started one goroutine per 302. The original persistence checks assumed
+successful RPC and database writes. See [current accounting limits](07-analytics-design.md).
 
 - `GET /{code}` on an active link fires a `RecordVisit` RPC call asynchronously.
 - `visit_event` table receives one row per redirect.
@@ -257,7 +225,7 @@ Stage 5 analytics implementation is accepted when:
 
 ## Stage 6 Acceptance
 
-Stage 6 management UI is accepted when:
+These were the original criteria. Recheck them in M1 after the browser session repair.
 
 - Administrator can log in and is redirected to the links list.
 - Unauthenticated access redirects to the login page.
@@ -276,7 +244,8 @@ Completed:
 - `MaxConns: 1000` and `MaxBytes: 1048576` added to `link-api` `rest.RestConf` (configuration only).
 - `IPRateLimitMiddleware` on `GET /{code}`: 20 req/s per IP using go-zero `limit.PeriodLimit` backed by Redis.
 - `LoginRateLimitMiddleware` on `POST /admin/login`: 10 req/min per IP, reuses `IPRateLimitMiddleware`.
-- `services/link-api/pkg/httputil.ExtractClientIP`: shared IP extraction utility (prefers `X-Forwarded-For`).
+- Stage 7 `ExtractClientIP` preferred the first `X-Forwarded-For` entry when
+  present and otherwise used the peer address.
 - Structured logging in `link-api`:
   - `loginlogic.go`: attempt, failed (with reason), success (with admin_id).
   - `authmiddleware.go`: authenticated (with admin_id and username).
@@ -292,8 +261,8 @@ Completed:
 - Unit tests for `AnalyticsMiddleware`, `IPRateLimitMiddleware`, `LoginRateLimitMiddleware` using interface stubs and
   `go.uber.org/goleak`.
 - Full-stack integration tests in `tests/integration/` covering health, auth, link CRUD, redirect
-  (active/missing/disabled/expired), and analytics (RecordVisit + GetLinkStats polling). Services started as OS
-  subprocesses by `TestMain`; run via `make test-e2e`.
+  (active/missing/disabled/expired), and analytics (RecordVisit + GetLinkStats polling). The original suite
+  used development stores. See [M0-02](adr/0002-integration-runner.md) for the later isolation work.
 
 ## Stage 8 Progress
 
@@ -323,16 +292,20 @@ Completed:
 
 Completed after Stage 8 without advancing the feature stage boundary.
 
+### Trusted proxies
+
+After Stage 8, `8e8c988` restricted `X-Forwarded-For` handling to configured
+trusted peers. See [current client IP handling](08-security-design.md#abuse-prevention).
+
 ### Startup Config Validation
 
 - New package `services/link-api/pkg/configvalidator` wraps `go-playground/validator/v10`.
-- `MustValidate(cfg any)` validates struct tags and calls `logx.Severef` on failure — the process exits before serving traffic.
-- Called in both `services/link-api/link.go` and `services/link-rpc/link.go` immediately after `conf.MustLoad`.
-- `Auth.Secret`: `required,min=32`; `Auth.TokenTTLSeconds`: `required,gt=0`; `Analytics.IPSalt`: `required`.
-- All config fields with `validate:` tags also carry an explicit `json:` tag to work around go-zero's
-  `usingDifferentKeys` field-skip behaviour.
-- Removed runtime `validateConfig()` path from `services/link-api/internal/auth/token.go`; the startup check is the
-  single validation point.
+- Both services call `MustValidate` after `conf.MustLoad`. It checks struct tags
+  and logs validation failures using `logx.Severef`. It can return to the caller
+  after a violation. The token manager no longer validates its own configuration.
+- [ADR 0002](adr/0002-integration-runner.md) records a short secret that did
+  not prevent startup. See the [configuration requirements](08-security-design.md#startup-config-validation)
+  and M1 follow-up.
 
 ### Error Handler Improvements
 
@@ -348,19 +321,17 @@ Stage 9 full Docker Compose deployment is complete.
 
 Completed:
 
-- `services/link-api/Dockerfile` — multi-stage build (Go Alpine builder matching `go.mod`, `alpine:3.21` runtime),
-  `CGO_ENABLED=0`, non-root `appuser`, exposes 8080 and 9100.
-- `services/link-rpc/Dockerfile` — same pattern, exposes 9090 and 9101.
-- `etc/link-api.compose.yaml` — `Host: 0.0.0.0`, `Prometheus.Host: 0.0.0.0`, `Mode: console`, `Encoding: json`, all
-  values via `${VAR}` env substitution.
-- `etc/link-rpc.compose.yaml` — `ListenOn: 0.0.0.0:9090`, `loc=UTC` in MySQL DSN, same env var pattern.
-- `.env.compose.example` — documents all required and optional env vars; secrets (`LINK_API_AUTH_SECRET`,
-  `LINK_RPC_IP_SALT`) have no defaults. Copy to `.env.compose.local` (gitignored) for local use.
-- `deploy/docker-compose.yml` — five services: mysql, redis, migrate (one-shot `ghcr.io/golang-migrate/migrate`),
-  link-rpc, link-api. Only port 8080 published to host. `service_completed_successfully` condition on migrate ensures
-  schema is applied before link-rpc starts.
-- `Makefile` — added `compose-build`, `compose-up`, `compose-down`, `compose-logs` targets.
-- `docs/11-deployment-design.md` — Stage 9 Implementation section added.
+- The API and RPC Dockerfiles build separate images. Compose uses the service
+  YAML under `etc/`, environment substitution and `loc=Local` in the RPC DSN.
+- The original `7e00cf8` stack ran MySQL, Redis, one-shot `migrate/migrate:v4.18.3`,
+  RPC and API. RPC waited for migrations. Only API port 8080 was published.
+
+### Later deployment and test changes
+
+- `ff5283d` added Jaeger and published its UI on port 16686. The
+  [deployment guide](11-deployment-design.md) describes all six current services.
+- M0-02 (`4eb606d`) introduced the [supervised HTTP suite](adr/0002-integration-runner.md)
+  with its own temporary stores and services.
 
 ## Post-Stage-9 Production Hardening
 
@@ -370,12 +341,9 @@ Production hardening work done after Stage 9. Each sub-stage has its own feature
 
 Completed:
 
-- `cleanup/shortlinks.go:archiveLink` wrapped in `db.TransactCtx`. The three-step sequence
-  (INSERT archive → INSERT reserved_code → DELETE short_link) is now atomic.
-- Cleanup runner calls `rdb.Del` on id and code cache keys after each successful archival transaction.
-- `CacheShortLinkIdPrefix` and `CacheShortLinkCodePrefix` exported from `model/vars.go`.
-- `cleanup.NewRunner` accepts a `*redis.Redis` parameter.
-- `model/linkarchiver.go` added to hold archival transaction logic outside the goctl-generated files.
+- `LinkArchiver.ArchiveAndReserveCode` commits the archive copy and reservation
+  together. `HardDelete` then removes the original row through the cached model
+  with both keys. See [retention](04-storage-design.md#data-retention-policy).
 
 ### Stage B: Dual-Token Authentication And Password Change
 
@@ -386,7 +354,7 @@ Completed:
 - `POST /admin/login` response updated to include `access_token`, `access_token_expires_at`,
   `refresh_token`, `refresh_token_expires_at`.
 - `POST /admin/refresh` — rotates refresh token, issues new access token; 401 on invalid token.
-- `PATCH /admin/password` — changes password via `ChangePassword` RPC, then calls `RevokeAll`.
+- `PATCH /admin/password` — changes password via `ChangePassword` RPC, then attempts `RevokeAll`.
 - `ChangePassword` RPC added to `AdminService` proto and implemented in `link-rpc`.
 - httpyac smoke requests updated: `token` → `accessToken`; `refreshToken` added; new requests for
   refresh and change-password flows.
@@ -395,8 +363,8 @@ Completed:
 
 Completed:
 
-- `AnalyticsMiddleware`: channel-backed worker pool (8 workers, 2 000 buffer) replaces unbounded
-  goroutine-per-redirect. `Stop()` added for clean shutdown; tests register `t.Cleanup(mw.Stop)`.
+- `94e9028` switched `AnalyticsMiddleware` to eight workers and a 2,000-job queue.
+  `Stop()` signals shutdown without joining workers. Tests register `t.Cleanup(mw.Stop)`.
 - `HasVisitedToday`: half-open range query `visited_at >= dayStart AND visited_at < dayEnd` replaces
   `date(visited_at) = ?`, enabling index seek instead of full scan.
 - `loadCodesIntoFilter`: id-cursor pagination (`WHERE id > lastID ORDER BY id LIMIT batch`) replaces
@@ -404,7 +372,7 @@ Completed:
 
 ## Next Handoff
 
-Stage 9 and post-Stage-9 hardening (A/B/C) are complete. Future work is tracked in `docs/15-future-roadmap.md`.
+Follow the [M0 checklist](20-m0-reproducible-baseline.md#exit-checklist) before reviewing M1.
 
 ## Git And Commit Rules
 

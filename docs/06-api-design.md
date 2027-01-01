@@ -2,16 +2,21 @@
 
 ## HTTP Conventions
 
-- Management APIs return JSON.
-- Redirect APIs return HTTP redirects or simple browser-facing error pages.
+- Management handlers return JSON. The login and refresh limiter can return plain-text HTTP 429.
+- Redirects use HTTP 302 on success and plain text on errors.
 - Internal technical errors are logged server-side and exposed as stable public error codes.
-- Management APIs use `Authorization: Bearer <jwt>` authentication.
-- All management APIs except login require administrator authentication.
-- The management UI is deferred to Stage 6.
+- Login uses credentials and refresh uses a refresh token in the request body.
+  All other management endpoints require `Authorization: Bearer <access_token>`.
+- The separate SPA still expects a single token. See [M1 limitations](21-m0-verification.md).
 
 ## Response Envelope
 
-Management APIs should use a stable envelope for both success and errors.
+The [shared limiter](08-security-design.md#abuse-prevention) runs before login
+and refresh handlers. On HTTP 429 it returns plain text outside the JSON envelope.
+Check the status before attempting JSON decoding.
+
+Management handlers wrap response data as shown below. Most successes use `OK`.
+The stats endpoint uses `SUCCESS`. Password change returns code and message only.
 
 Success:
 
@@ -46,15 +51,16 @@ Common public error codes:
 
 Administrator authentication uses a dual-token scheme:
 
-- **Access token** — short-lived JWT (default 15 min, configurable via `Auth.TokenTTLSeconds`) signed with
-  `Auth.Secret`. Stateless; validated locally on every management request without a Redis lookup.
-- **Refresh token** — opaque 32-byte random token (7-day TTL) stored as a SHA-256 hash in Redis under
-  `zl:rt:{hash}`. The raw token is returned to the client and never stored. Rotation issues a new token
-  and deletes the old hash, providing reuse detection.
+- **Access token** — a stateless JWT signed with `Auth.Secret`. Both example
+  and Compose configurations set `Auth.TokenTTLSeconds` to 86,400 (24 hours).
+- **Refresh token** — an opaque 32-byte random value with a seven-day TTL.
+  Redis holds the SHA-256 hash in `zl:rt:{hash}` and a per-admin index.
+  Replace both client values after rotation. See [rotation limits](08-security-design.md).
 
 Configuration fields:
 
-- `Auth.Secret`: signing secret for access JWTs. Minimum 32 bytes; validated at startup.
+- `Auth.Secret`: signing secret for access JWTs. Supply at least 32 characters.
+  Check the [startup enforcement gap](08-security-design.md#startup-config-validation).
 - `Auth.TokenTTLSeconds`: access token lifetime in seconds.
 
 Configuration rules:
@@ -70,7 +76,7 @@ Configuration rules:
 
 ### POST /admin/login
 
-Authenticates an administrator and returns a management token.
+Authenticates an administrator and returns a pair of tokens.
 
 Authentication:
 
@@ -90,7 +96,7 @@ Response data:
 ```json
 {
   "access_token": "jwt-token",
-  "access_token_expires_at": "2026-06-10T08:00:00Z",
+  "access_token_expires_at": "2026-06-11T07:45:00Z",
   "refresh_token": "opaque-random-token",
   "refresh_token_expires_at": "2026-06-17T07:45:00Z",
   "admin": {
@@ -102,15 +108,15 @@ Response data:
 
 Errors:
 
-- `INVALID_ARGUMENT` for missing username or password.
+- `BAD_REQUEST` for a missing required field and `INVALID_ARGUMENT` for an empty username or password.
 - `UNAUTHENTICATED` for invalid credentials or inactive administrators.
 - `INTERNAL` for unexpected authentication failures.
-- `429 Too Many Requests` when the per-IP rate limit (10 req/min) is exceeded.
+- Plain-text `429 Too Many Requests` on shared login/refresh quota exhaustion or limiter error.
 
 ### POST /admin/refresh
 
-Rotates the refresh token and issues a new access token. The submitted refresh token is invalidated
-immediately; its replacement is included in the response.
+Send the current refresh token in JSON. On success, save the new access and
+refresh tokens. Concurrent refresh attempts are unsafe until M1.
 
 Authentication:
 
@@ -130,7 +136,7 @@ Response data:
 ```json
 {
   "access_token": "new-jwt-token",
-  "access_token_expires_at": "2026-06-10T08:15:00Z",
+  "access_token_expires_at": "2026-06-11T08:00:00Z",
   "refresh_token": "new-opaque-token",
   "refresh_token_expires_at": "2026-06-17T08:00:00Z"
 }
@@ -139,11 +145,11 @@ Response data:
 Errors:
 
 - `UNAUTHENTICATED` for an invalid, expired, or already-rotated refresh token.
+- Plain-text `429 Too Many Requests` on shared login/refresh quota exhaustion or limiter error.
 
 ### PATCH /admin/password
 
-Changes the authenticated administrator's password and revokes all active refresh tokens, forcing all
-other sessions to re-authenticate.
+Changes the authenticated administrator's password and attempts refresh-token revocation.
 
 Authentication:
 
@@ -160,14 +166,16 @@ Request:
 
 Errors:
 
-- `UNAUTHENTICATED` for missing or invalid bearer token.
-- `PERMISSION_DENIED` when the old password does not match.
+- HTTP 400 `BAD_REQUEST` for a missing required field and `INVALID_ARGUMENT` for an empty password.
+- HTTP 401 `UNAUTHENTICATED` for a missing or invalid access JWT, inactive administrator
+  or incorrect old password. This status alone cannot identify an expired access JWT.
+- HTTP 404 `NOT_FOUND` if the administrator lookup fails.
 
 Notes:
 
-- Active access tokens remain valid until their natural expiry (≤ 15 min). This is the accepted
-  trade-off for stateless JWTs.
-- All refresh tokens for the account are revoked synchronously before the response is returned.
+- Existing access JWTs remain valid until expiry.
+- Revocation errors are logged after password change. A successful response
+  does not establish that every refresh session was removed.
 
 ### GET /admin/profile
 
@@ -210,7 +218,7 @@ Request:
   "code": "campaign1",
   "title": "Campaign 1",
   "description": "Optional note",
-  "expire_at": "2026-12-31T23:59:59Z"
+  "expire_at": "2030-12-31T23:59:59Z"
 }
 ```
 
@@ -223,7 +231,7 @@ Validation:
 - Custom codes may contain ASCII letters, digits, `_`, and `-`.
 - Reserved words are rejected so management and future system routes cannot be shadowed.
 - `title` and `description` are optional.
-- `expire_at` is optional; when present, it must be in the future.
+- `expire_at` is optional. If supplied, use a future timestamp when replaying the example.
 
 Response data:
 
@@ -235,7 +243,7 @@ Response data:
   "title": "Campaign 1",
   "description": "Optional note",
   "status": 1,
-  "expire_at": "2026-12-31T23:59:59Z",
+  "expire_at": "2030-12-31T23:59:59Z",
   "created_by": 1,
   "created_at": "2026-05-27T12:00:00Z",
   "updated_at": "2026-05-27T12:00:00Z"
@@ -244,8 +252,8 @@ Response data:
 
 Errors:
 
-- `INVALID_ARGUMENT` for invalid URL, invalid code, reserved code, invalid status, or invalid expiration.
-- `CONFLICT` when a custom code already exists.
+- `INVALID_ARGUMENT` for invalid URL, invalid code, reserved word or invalid expiration.
+- `CONFLICT` when a custom code is already present or reserved after archival.
 - `UNAUTHENTICATED` for missing or invalid bearer token.
 
 ### GET /admin/links
@@ -274,7 +282,7 @@ Response data:
       "origin_url": "https://example.com/page",
       "title": "Campaign 1",
       "status": 1,
-      "expire_at": "2026-12-31T23:59:59Z",
+      "expire_at": "2030-12-31T23:59:59Z",
       "created_at": "2026-05-27T12:00:00Z",
       "updated_at": "2026-05-27T12:00:00Z"
     }
@@ -308,7 +316,7 @@ Response data:
   "title": "Campaign 1",
   "description": "Optional note",
   "status": 1,
-  "expire_at": "2026-12-31T23:59:59Z",
+  "expire_at": "2030-12-31T23:59:59Z",
   "created_by": 1,
   "created_at": "2026-05-27T12:00:00Z",
   "updated_at": "2026-05-27T12:00:00Z"
@@ -337,7 +345,7 @@ Request:
   "title": "Updated title",
   "description": "Updated note",
   "status": 1,
-  "expire_at": "2026-12-31T23:59:59Z"
+  "expire_at": "2030-12-31T23:59:59Z"
 }
 ```
 
@@ -423,8 +431,9 @@ Input:
 
 Errors:
 
-- `PermissionDenied` when the old password does not match.
-- `NotFound` when the administrator does not exist.
+- `InvalidArgument` for an empty old or new password.
+- `Unauthenticated` for an inactive administrator or incorrect old password.
+- `NotFound` when the administrator lookup fails.
 
 ### CreateShortLink
 
@@ -451,7 +460,8 @@ Soft deletes a short link by setting `deleted_at`.
 
 ### GET /admin/links/{id}/stats
 
-Returns daily PV/UV statistics for a short link within a date range.
+Returns stored daily PV/UV rows for a short link. The UTC date bounds are
+inclusive. See [HTTP examples](../tests/httpyac/README.md) for polling after a 302.
 
 Authentication:
 
@@ -492,6 +502,7 @@ Results:
 - `404 Not Found` for missing or soft-deleted links.
 - `403 Forbidden` for disabled links.
 - `410 Gone` for expired links.
+- `429 Too Many Requests` on quota rejection or limiter error.
 
 Notes:
 
@@ -512,7 +523,8 @@ Records a visit event. Accepts raw IP and hashes it server-side with HMAC-SHA256
 
 ### GetLinkStats
 
-Returns daily PV/UV rows for a link between two dates. Defaults to the last 30 days; maximum range is 90 days.
+Returns daily PV/UV rows for a link between two dates. Defaults span today minus 30 days through today.
+The dates may differ by at most 90 days.
 
 ## Health Checks
 

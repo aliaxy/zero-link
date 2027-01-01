@@ -10,8 +10,8 @@ redirects, basic analytics, and a simple management UI.
 ### Administrator Authentication
 
 - Administrators can log in with username and password.
-- The system returns an authenticated session token after successful login.
-- Management APIs require authentication.
+- The system returns an access JWT and an opaque refresh token after successful login.
+- Login accepts credentials and refresh accepts a refresh token. Other management APIs require the access JWT.
 - Public redirect APIs do not require authentication.
 
 ### Short-Link Creation
@@ -22,7 +22,7 @@ redirects, basic analytics, and a simple management UI.
 - Administrators can provide a custom short code.
 - Short codes must be unique.
 - Short codes must not use reserved words such as `admin`, `api`, `healthz`, `readyz`, `metrics`, or `static`.
-- Administrators can set title, description, enabled state, and expiration time.
+- New links start active. Administrators can set title, description and expiration time.
 
 ### Short-Link Management
 
@@ -31,7 +31,8 @@ redirects, basic analytics, and a simple management UI.
 - Administrators can view one link's details.
 - Administrators can update title, description, original URL, status, and expiration time.
 - Short code mutation is not supported after creation.
-- Deletion is soft deletion or archival, not physical removal.
+- Administrators soft-delete links. After retention, cleanup archives the row and reserves its code
+  before hard-deleting the original. See [storage](04-storage-design.md#data-retention-policy).
 
 ### Redirect Resolution
 
@@ -60,11 +61,11 @@ redirects, basic analytics, and a simple management UI.
 
 - Redirect latency should be low and usually served from Redis.
 - MySQL is the source of truth for links and statistics.
-- Redis is a recoverable cache and rate-limit store.
+- Redis is used for caching, rate limits, code notifications and refresh sessions.
 - Configuration must support local development and Compose deployment.
 - Logs must make request failures and dependency failures diagnosable.
 - Health checks must distinguish process liveness from dependency readiness.
-- Integration tests must be able to run against local MySQL and Redis.
+- Integration tests must run against disposable MySQL and Redis instances.
 
 ## Boundary Requirements
 

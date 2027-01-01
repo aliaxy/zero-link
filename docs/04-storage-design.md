@@ -3,7 +3,7 @@
 ## Principles
 
 - MySQL is the source of truth.
-- Redis is a cache and coordination aid, not durable storage.
+- Redis holds caches, rate limits and refresh sessions. Losing Redis can require login again.
 - Use explicit SQL or go-zero generated models; do not introduce an ORM.
 - Pass `context.Context` through all database operations.
 - Use parameterized queries for all user-controlled values.
@@ -111,8 +111,8 @@ Indexes:
 
 Notes:
 
-- `UpsertPV` uses `INSERT ... ON DUPLICATE KEY UPDATE pv = pv + 1`.
-- `uv` is set to 1 on first insert and not updated on subsequent visits (Stage 5 approximation; true UV counting is deferred).
+- `UpsertStats` increments PV and conditionally increments UV based on a separate prior-visit lookup.
+  See [accounting limitations](07-analytics-design.md).
 - No foreign key from `link_id`; same reason as `visit_event`.
 
 ## Stage 8 Data Lifecycle Tables
@@ -149,7 +149,7 @@ Notes:
 
 ### reserved_code
 
-Purpose: permanently reserve codes after archival so they can never be reassigned.
+Purpose: retain a permanent record of archived codes. Custom creation checks this record.
 
 Columns:
 
@@ -158,7 +158,7 @@ Columns:
 
 Notes:
 
-- Primary key on `code` provides O(1) lookup.
+- The primary key indexes `code`.
 - Written during the archival step: after a row is moved from `short_link` to `short_link_archive`, its code is inserted
   here with `INSERT IGNORE`.
 - `CreateShortLink` checks this table for custom codes before allowing creation.
@@ -175,51 +175,32 @@ windows and batch sizes are controlled by `Retention.*` config fields (with zero
 | `short_link` (soft-deleted) | 365 days          | INSERT IGNORE to archive → INSERT IGNORE to reserved_code → DELETE |
 | `link_daily_stat`           | 730 days          | Batch DELETE by `stat_date`                                        |
 
-Batch deletes use `LIMIT CleanupBatchSize` (default 1000) in a loop to avoid long-running table locks. The archival step
-is idempotent: crash-restart safety is provided by `INSERT IGNORE` at each step rather than a transaction.
+The [runner](../services/link-rpc/internal/cleanup/shortlinks.go) processes batches
+(default 1,000). A soft delete sets `deleted_at`. The row continues to occupy
+its unique code until the retention cutoff. Cleanup then proceeds in two steps.
+
+1. [LinkArchiver](../services/link-rpc/internal/model/linkarchiver.go) inserts the
+   archive copy and code reservation in one MySQL transaction using `INSERT IGNORE`.
+2. After commit, the [model](../services/link-rpc/internal/model/shortlinkmodel.go)
+   runs `HardDelete` separately, passing both ID and code keys for cache invalidation.
+   If interrupted between phases, the soft-deleted row remains eligible for retry.
 
 ## Consistency Strategy
 
-### Create Short Link
+- Custom creation checks `reserved_code`. The generated-code path skips that check.
+  M2 covers this gap, case handling and concurrent claims.
+- A local filter miss can stop resolution before the Redis-backed model reads
+  MySQL. See [cache behavior](05-cache-and-redirect-design.md).
+- A 302 queues best-effort analytics. Event insertion and daily aggregation are
+  separate writes. The [analytics design](07-analytics-design.md) describes their failure modes.
 
-1. Validate input.
-2. Generate or validate code.
-3. Insert into MySQL.
-4. Do not require an immediate Redis write in Stage 3.
+## Migration Workflow
 
-### Resolve Short Link
+Run `make migrate-up` only against the intended persistent development database.
+[Full Compose](11-deployment-design.md) uses a migration container. The isolated
+runners apply repository migrations to fresh stores.
 
-Redirect resolution is deferred until Stage 4. The intended future flow is:
-
-1. Try Redis.
-2. On miss, read MySQL.
-3. Validate status and expiration.
-4. Backfill Redis when redirectable.
-
-### Update Short Link
-
-1. Update MySQL.
-2. Keep cache invalidation requirements documented for Stage 4.
-3. Do not add Redis redirect cache behavior during Stage 3.
-
-### Record Visit
-
-1. `AnalyticsMiddleware` in `link-api` fires a goroutine after every 302 redirect.
-2. The goroutine calls `RecordVisit` RPC with a 3-second timeout context.
-3. `RecordVisit` looks up `link_id` via `FindOneByCode` (Redis-cached), hashes the IP, inserts `visit_event`, then
-   upserts `link_daily_stat`.
-4. `UpsertPV` failure is logged but does not propagate; the redirect is unaffected.
-
-## Migration Policy
-
-- Schema changes must be versioned.
-- Use `golang-migrate` for local and future deployment migrations.
-- Migration SQL should be reviewed by humans.
-- Rollback scripts are required for destructive changes.
-- Local development must support recreating a clean schema.
-- Stage 3 should create `admin_user` and `short_link` before any generated models or business logic depend on them.
-- Stage 5 should create `visit_event` and `link_daily_stat` before analytics models or logic depend on them.
-- Local development may seed one default administrator through migration SQL so login can be verified without manual
-  setup.
-- Seeded administrator passwords must be stored as bcrypt hashes; plaintext passwords must not be committed outside
-  documented local examples.
+Follow the [migration policy](../migrations/README.md#policy). Each version needs
+a paired `.up.sql` and `.down.sql`. Require human review of schema changes,
+backfills and explicit rollback scripts before applying destructive migrations.
+Document how to restore lost data when reversing the schema alone is insufficient.

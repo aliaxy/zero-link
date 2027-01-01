@@ -19,13 +19,19 @@ Management API JSON error codes (the `code` field in the response envelope):
 - `PERMISSION_DENIED`: authenticated but not allowed, or disabled public link.
 - `NOT_FOUND`: resource does not exist.
 - `CONFLICT`: unique constraint or state conflict.
-- `GONE`: short link has expired or been disabled.
+- `GONE`: short link has expired.
 - `SERVICE_UNAVAILABLE`: MySQL, Redis, or RPC is not reachable.
 - `INTERNAL`: unexpected server error.
 
 ## HTTP Mapping
 
-Management APIs:
+The login and refresh routes share a [per-IP quota](08-security-design.md#abuse-prevention).
+Quota rejection and limiter failures both return HTTP 429 with a plain-text
+`Too Many Requests` body before the JSON handler runs. For password changes,
+an incorrect old password produces HTTP 401 `UNAUTHENTICATED` even with a valid
+access JWT.
+
+Management JSON responses follow these mappings.
 
 - `BAD_REQUEST`: 400.
 - `INVALID_ARGUMENT`: 400.
@@ -39,6 +45,8 @@ Management APIs:
 
 Redirect API (plain text, no JSON envelope):
 
+- Malformed handler input returns 400.
+- Quota rejection or limiter error returns 429.
 - Missing or deleted link: 404.
 - Disabled link: 403.
 - Expired link: 410.

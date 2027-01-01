@@ -2,12 +2,11 @@
 #
 # Usage:
 #   cp .env.compose.example .env.compose.local
-#   # Edit .env: set LINK_API_AUTH_SECRET (>=32 chars) and LINK_RPC_IP_SALT
-#   make compose-up
+#   # Edit .env.compose.local: set LINK_API_AUTH_SECRET (>=32 chars) and LINK_RPC_IP_SALT
+#   CI=true make compose-up
 #
 # This file is mutually exclusive with deploy/docker-compose.infra.yml.
-# Do not run both stacks simultaneously — they share the same volume names
-# and container names.
+# Do not run both stacks simultaneously — they share fixed container names.
 
 name: zero-link
 

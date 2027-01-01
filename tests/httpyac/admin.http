@@ -17,7 +17,7 @@ Content-Type: application/json
   "refresh_token": "{{refreshToken}}"
 }
 
-### change-password - change admin password (revokes all refresh tokens)
+### change-password - optional password change (attempts refresh revocation)
 # @name changePassword
 PATCH {{baseUrl}}/admin/password
 Authorization: Bearer {{accessToken}}
@@ -25,7 +25,7 @@ Content-Type: application/json
 
 {
   "old_password": "{{adminPassword}}",
-  "new_password": "newpass123"
+  "new_password": "{{newAdminPassword}}"
 }
 
 ### profile - get admin profile
@@ -60,8 +60,8 @@ Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "origin_url": "https://www.baidu.com",
-  "title": "Baidu"
+  "origin_url": "https://example.org",
+  "title": "Example"
 }
 
 ### delete-link - delete a link by id

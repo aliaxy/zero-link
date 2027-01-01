@@ -5,7 +5,7 @@
 - Treat tests as executable specifications.
 - Keep unit tests fast and deterministic.
 - Separate integration tests from normal unit tests.
-- Management UI tests are deferred; UI behavior is verified manually.
+- The SPA build checks compilation. M1 covers browser session verification.
 
 ## Unit Tests
 
@@ -18,7 +18,9 @@ Required Stage 3 areas:
 - JWT creation includes administrator ID, username, issued time, and expiration.
 - JWT validation rejects missing, malformed, expired, and incorrectly signed tokens.
 - Short-code generation returns 6-character base62 values from cryptographically secure randomness.
-- Automatic short-code creation retries on generated-code conflicts.
+- Stage 3 required retries on generated-code conflicts. The current
+  [creation path](../services/link-rpc/internal/logic/linkservice/createshortlinklogic.go)
+  makes one attempt. M2 covers the gap.
 - Custom short-code validation accepts 3-32 characters containing ASCII letters, digits, `_`, and `-`.
 - Custom short-code validation rejects empty values, short values, long values, spaces, slashes, non-ASCII characters,
   and reserved words.
@@ -34,7 +36,7 @@ Implemented unit areas (Stage 4 and Stage 5):
 - Redirect cache decisions.
 - Redirect status decisions for missing, disabled, expired, or deleted links.
 - Visit event recording and daily statistics aggregation (analytics helpers, RecordVisit, GetLinkStats).
-- AnalyticsMiddleware goroutine triggering and IP extraction.
+- `AnalyticsMiddleware` triggers asynchronous `RecordVisit` after a 302 and extracts the client IP.
 
 Implemented unit areas (Stage 7):
 
@@ -79,7 +81,7 @@ MySQL/Redis chain. They are guarded by `//go:build integration` and run with:
 make test-e2e
 ```
 
-The suite requires a local Docker daemon. `TestMain` builds each service once and provisions
+The suite requires a local Docker daemon. `TestMain` starts a supervisor that builds each service once and provisions
 a fresh MySQL and Redis pair with repository migrations. The [runner](adr/0002-integration-runner.md)
 checks the temporary configurations, starts RPC and API on separate loopback ports and waits for
 HTTP 200 from `/readyz` and positive API and RPC health counters on run-specific paths. A separate supervisor
@@ -110,15 +112,12 @@ Implemented scenarios:
 
 Use table-driven tests with named subtests.
 
-## Integration Tests
+## Historical Stage 3 integration criteria
 
-Integration tests use real MySQL and Redis and should be guarded by a build tag such as:
-
-```go
-//go:build integration
-```
-
-Required Stage 3 scenarios:
+These were the original backend acceptance scenarios. Some remain outside
+the automated HTTP suite, including inactive accounts, expired JWTs and
+explicit list filters. See [current coverage](#full-stack-integration-tests)
+for what runs today. The isolated runner now owns migration and seed setup.
 
 - Apply migrations with `golang-migrate`.
 - Confirm the seeded local administrator exists for smoke testing.
@@ -141,33 +140,30 @@ Required Stage 3 scenarios:
 - Soft delete a short link.
 - Hide soft-deleted links from normal management list and detail reads.
 
-Deferred integration scenarios:
+## Running and interpreting the suites
 
-- Exercise management UI workflows (deferred to a future stage).
+Run `make test` for unit tests or `make test-integration` to run them before the
+store and HTTP integration packages. No host services, local YAML, infrastructure
+stack or manual migrations are required for these integration tests. A missing
+Docker daemon fails setup. Use a local Docker engine with permission to create
+containers and publish temporary loopback ports.
+
+Each invocation prints a private `.cache/test-results/<suite>.<suffix>/summary.txt`.
+Check the named tests, subtests and lifecycle transcript. Empty, skipped or failed
+runs fail verification. Compare two separate `make test-e2e` invocations for fresh
+stores. Repetition inside one test process shares setup. See the [M0 evidence](21-m0-verification.md)
+and [report format](adr/0003-test-execution.md). Keep raw events private.
 
 ## End-To-End Smoke Tests
 
-Smoke tests verify the complete local flow:
+For a manual test on a disposable instance, use the [HTTP examples](../tests/httpyac/README.md).
+Check health and readiness, log in, create a link, compare its details with the
+302 destination and poll stats before updating or deleting it. Use only the access
+JWT as a bearer token. Replace both tokens after refresh.
 
-1. Start infrastructure.
-2. Run migrations.
-3. Start `link-rpc`.
-4. Start `link-api`.
-5. Log in through `POST /admin/login` with the seeded local administrator.
-6. Call `GET /admin/profile` with the returned bearer token.
-7. Create a short link through `POST /admin/links`.
-8. List short links through `GET /admin/links`.
-9. Fetch the created short link through `GET /admin/links/{id}`.
-10. Update mutable fields through `PATCH /admin/links/{id}`.
-11. Soft delete through `DELETE /admin/links/{id}`.
-12. Confirm the deleted link is hidden from normal management reads.
-13. Access `GET /{code}` with an active link and confirm `302`.
-14. Confirm cache hit and miss behavior on repeated requests.
-15. Call `GET /admin/links/{id}/stats` and confirm `pv: 1` for today.
-
-Deferred E2E steps:
-
-- Complete the management workflow through the UI.
+Browser login and renewal are separate M1 checks. Neither the isolated HTTP
+suite nor the frozen SPA build exercises the browser auth store. The
+[benchmark](adr/0005-redirect-benchmark.md) uses its own profile and isolated stack.
 
 ## Documentation And Smoke Asset Checks
 
@@ -186,7 +182,7 @@ Documentation and smoke assets are accepted when:
 
 ## Race And Leak Detection
 
-- Run `go test -race ./...` before merging implementation changes.
+- Run the [CI race command](adr/0004-github-actions.md#local-commands) for unit race checks and coverage.
 - `AnalyticsMiddleware` tests use `go.uber.org/goleak` to verify no goroutines leak after each test.
 - Any struct that owns background goroutines must expose a `Stop()` (or equivalent) method that signals
   them to exit (e.g., by closing a channel). Tests must call `t.Cleanup(obj.Stop)` immediately after
@@ -215,4 +211,4 @@ Before implementation is considered ready:
   detail, update, immutable code, and soft delete.
 - Redirect scenarios cover active, missing, disabled, and expired links.
 - Analytics scenarios cover visit recording, PV upsert, stats query, date range defaults, and invalid range rejection.
-- Management UI scenarios remain deferred to Stage 6.
+- Track browser session acceptance separately in M1.
