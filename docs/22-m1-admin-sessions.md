@@ -1,7 +1,7 @@
 # M1 · Admin sessions
 
-**Status** — Design agreed against `adddd72`. M1-01 through M1-03 passed local acceptance.
-M1-04 has [working-tree results](#m1-04-local-results) pending a clean revision.
+**Status** — Design agreed against `adddd72`. M1-01 through M1-04 passed local acceptance.
+M1-05 is in progress.
 [M0 acceptance](21-m0-verification.md#acceptance-review) established a reproducible backend.
 M1 must demonstrate a working browser session, including what happens when two requests
 try to refresh it and when the owner changes the password during a refresh.
@@ -152,7 +152,7 @@ deployment until the API, SPA, examples and tests agree. New commands below are 
 | [x]  | [M1-01 · Startup](#m1-01-reject-invalid-configuration)               | M0         | [`1bf5d59`](#m1-01-local-results)        |
 | [x]  | [M1-02 · Schema](#m1-02-review-and-migrate-session-storage)          | 01         | [`d860df3`](#m1-02-local-results)        |
 | [x]  | [M1-03 · RPC](#m1-03-implement-session-transactions)                 | 02         | [`e11667e`](#m1-03-local-results)        |
-| [ ]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | HTTP contract and failure cases          |
+| [x]  | [M1-04 · API](#m1-04-switch-the-authentication-contract)             | 03         | [`96bd9af`](#m1-04-local-results)        |
 | [ ]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | Simulated tabs and refresh counts        |
 | [ ]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | Password change and session invalidation |
 | [ ]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | Local checks and runner failure tests    |
@@ -302,7 +302,7 @@ SPA revisions out of deployment. After deployment, follow the cutover procedure.
 
 #### M1-04 local results
 
-**Working tree based on `e11667e`** — `make check` and `make test-race` passed
+**Accepted at `96bd9af`** — `make check` and `make test-race` passed
 (148 tests, 137 subtests). `make test-integration` passed (41 tests, 63 subtests).
 Its HTTP suite also passed separately through `make test-e2e` (19 tests, 10 subtests).
 The [lifecycle](../tests/integration/lifecycle_test.go) verified cookie rotation,
@@ -320,8 +320,7 @@ logout and password change still revoked their sessions.
 
 Both Compose configurations validated. A loopback stub verified the httpyac
 login, refresh and logout cookie chain. No labeled containers remained and the
-volume inventory was unchanged. Repeat the gates on the committed revision
-before marking M1-04 complete. Browser acceptance remains in M1-08.
+volume inventory was unchanged. Browser acceptance remains in M1-08.
 
 ### M1-05 Coordinate browser sessions
 
@@ -480,7 +479,7 @@ real backend results and manual browser observations separate.
 - [x] The reviewed schema survives [install, upgrade and reversal at `d860df3`](#m1-02-local-results) on disposable data.
 - [x] [Concurrent refresh at `e11667e`](#m1-03-local-results) yields at most one issuance. Confirmed replay ends only its session.
 - [x] [Login, refresh, logout and password races at `e11667e`](#m1-03-local-results) preserve revocation and owner status.
-- [ ] Cookie-only refresh, origin validation, legacy rejection and correct expiry are verified.
+- [x] [HTTP verification at `96bd9af`](#m1-04-local-results) covers cookies, origins, legacy rejection and expiry.
 - [ ] Redis, RPC, MySQL and uncertain network failures have distinct, tested outcomes.
 - [ ] Ten simultaneous expired responses cause one refresh, at most one retry per query and zero automatic write retries.
 - [ ] All seven checks pass for a real PR and its main push with verified execution and sanitized reports.
