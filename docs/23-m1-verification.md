@@ -4,17 +4,29 @@
 
 The [M1 plan](22-m1-admin-sessions.md#task-tracker) maps each implementation
 task to its tested revision. The release comparison starts at `adddd72`
-(`main`). The clean M1-07 revision is `9d8e228`. The review candidate in this
-record includes the subsequent source fixes on that revision. Its non-documentation
-patch has SHA-256 `7eb5e130e7130eeb00b4eedc96166e5ec29ff66a308e4ada7a66d12b8436bd57`.
+(`main`). The clean M1-07 revision is `9d8e228`. The source changes
+in `b722af8` match the review candidate. The patch below has SHA-256 `7eb5e130e7130eeb00b4eedc96166e5ec29ff66a308e4ada7a66d12b8436bd57`.
 
 ```bash
-git diff --binary 9d8e228 -- Makefile services web ':!*.md' | shasum -a 256
+git diff --binary 9d8e228 b722af8 -- Makefile services web ':!*.md' | shasum -a 256
 ```
 
-The review candidate is a working tree. Repeat all seven jobs, full integration
-and the release rehearsal on its clean committed revision before checking
-M1-08. The evidence below is local. No release was deployed. The maintainer owns
+## Clean revision
+
+**M1-08 passed local acceptance at `b722af8b0fcfbcef665da46c94246b12325e9542`.**
+The checkout stayed clean through all seven jobs, full integration, the
+browser pass and the release rehearsal. Both Go binaries reported this
+revision and `vcs.modified=false`. The unit and integration reports recorded
+`revision=b722af8`. All seven job summaries ended with `cleanup_exit=0` and
+`phase=complete exit=0`. Docker container and volume inventories matched
+before and after the run. The browser pass removed two stores and the
+release exercise removed five. Both removed their temporary directories,
+including TLS material and any browser profiles.
+
+The [automated results](#automated-results) include the clean rerun alongside
+earlier measurements. The [browser pass](#browser-observations) and
+[release rehearsal](#release-rehearsal) used newly built artifacts.
+No release was deployed. The maintainer owns
 the remaining [PR and main verification](22-m1-admin-sessions.md#milestone-pr).
 Record both run links and SHAs after an authorized merge.
 
@@ -66,26 +78,25 @@ proxy, browser and version changes.
 ## Automated results
 
 Elapsed seconds include setup and cleanup. Several jobs overlapped.
-The final change affected only the SPA, its tests and documentation.
-The unchanged backend, full integration, Compose and release results use
-the API and RPC from patch `7064e5c3cbf0429ad263e2ddf7bddf4ad85ea2df5fc5cb7e9acb237786ec29b4`.
-The final frontend jobs and native browser check used the updated SPA.
-All seven jobs reported successful cleanup and completion on both revisions.
-Final Docker container and volume inventories matched the initial inventories.
-The browser and release exercises removed their temporary service directories,
-private profiles, TLS material and two and five stores respectively.
-These are local observations with warm caches, unsuitable for CI budgets.
+The review candidate column combines checks on backend patch
+`7064e5c3cbf0429ad263e2ddf7bddf4ad85ea2df5fc5cb7e9acb237786ec29b4`
+with the frontend rerun after the last SPA fix. The clean `b722af8` column
+uses one revision throughout. These local runs used warm caches, so their
+times should not set CI budgets.
 
-| Check                  | Clean `9d8e228` | Review candidate | Evidence                                             |
-| ---------------------- | --------------- | ---------------- | ---------------------------------------------------- |
-| Quality                | 29 s            | 33 s             | 148 tests, 137 subtests, strict vulnerability checks |
-| Race and coverage      | 26 s            | 20 s             | Same test counts, 27.4% statement coverage           |
-| Service build          | 21 s            | 10 s             | API and RPC                                          |
-| SPA build              | 8 s             | 7 s              | Frozen installation and production bundle            |
-| Frontend Session Tests | 3 s             | 3 s              | 113 then 120 tests in eight files, zero skips        |
-| Compose                | 22 s            | 86 s             | Configuration and shipped binary checks              |
-| Isolated E2E           | 55 s            | 41 s             | 20 tests and 12 subtests                             |
-| Full integration       | 152 s           | 165 s            | Three packages, 42 tests, 65 then 66 subtests        |
+| Check                  | Clean `9d8e228` | Review candidate | Clean `b722af8` | Evidence                                             |
+| ---------------------- | --------------- | ---------------- | --------------- | ---------------------------------------------------- |
+| Quality                | 29 s            | 33 s             | 33 s            | 148 tests, 137 subtests, strict vulnerability checks |
+| Race and coverage      | 26 s            | 20 s             | 33 s            | Same test counts, 27.4% statement coverage           |
+| Service build          | 21 s            | 10 s             | 18 s            | API and RPC                                          |
+| SPA build              | 8 s             | 7 s              | 5 s             | Frozen installation and production bundle            |
+| Frontend Session Tests | 3 s             | 3 s              | 4 s             | 113 then 120 tests in eight files, zero skips        |
+| Compose                | 22 s            | 86 s             | 16 s            | Configuration and shipped binary checks              |
+| Isolated E2E           | 55 s            | 41 s             | 40 s            | 20 tests and 12 subtests                             |
+| Full integration       | 152 s           | 165 s            | 147 s           | Three packages, 42 tests, 65 then 66 subtests        |
+
+All seven jobs passed on the first attempt at `b722af8`, including E2E.
+The earlier [failure and retests](#review-and-retests) remain recorded.
 
 The Node suite simulated ten expired responses, one refresh, eight query
 replays and no write replays. The [report validator](../tests/ci/session-report.mjs)
@@ -111,7 +122,7 @@ for negative controls. The browser pass uses a different workload.
 
 ## Browser observations
 
-Use the candidate production bundle and both real services with a private
+Use the production bundle and both real services with a private
 HTTPS origin on `127.0.0.1`. Serve SPA routes from the bundle, strip `/api`
 when forwarding requests and preserve Origin, Date, credential and activity
 headers. Pin the temporary certificate for this process only. Launch local
@@ -144,8 +155,9 @@ check the following on a synthetic owner and an existing short link.
 6. Repeat with access, idle and absolute settings of 3, 8 and 16 seconds.
    A background reload and rotation did not extend idle. A new login
    survived beyond eight seconds with five successful foreground reads and
-   two rotations. The page locked 15.56 seconds after the list appeared.
-   The SPA budgets for transit time and HTTP Date precision. The complete
+   two rotations. The page locked 15.62 seconds after the list appeared
+   on `b722af8`, compared with 15.56 seconds on the review candidate.
+   The SPA budgets for transit time and HTTP Date precision. Each complete
    browser pass took 54 seconds including setup and cleanup.
 
 ## Release rehearsal
@@ -177,7 +189,8 @@ absolute limits of 300 and 900 seconds.
    stayed clean and the public link still returned 302 to its original
    destination. No request followed the redirect.
 
-The release pass took 25 seconds including setup and cleanup.
+The clean `b722af8` rehearsal against `adddd72` repeated all five steps
+in 27 seconds including setup and cleanup. The earlier candidate took 25 seconds.
 The rollback target retains its known SPA login defect. Only its HTTP
 capability was used. Never reopen management on an unverified restore.
 
@@ -194,6 +207,14 @@ and taking observations 25 and 48 for p50 and p95.
 | `adddd72`         | 0.57 ms | 0.75 ms |
 | Review candidate  | 1.05 ms | 1.91 ms |
 | Observed increase | 0.48 ms | 1.16 ms |
+
+The clean rehearsal repeated the sample with both versions rebuilt.
+
+| Profile request   | p50     | p95     |
+| ----------------- | ------- | ------- |
+| `adddd72`         | 0.59 ms | 0.69 ms |
+| `b722af8`         | 1.69 ms | 2.38 ms |
+| Observed increase | 1.10 ms | 1.69 ms |
 
 These requests omitted the foreground header. The sample includes the
 proxy and the existing profile lookup. It cannot isolate transaction cost,
@@ -234,8 +255,8 @@ Its concurrent E2E run reported 31 passes and one failure in 124 seconds.
 The sanitized summary withheld the individual case. The cause is unconfirmed.
 A separate repeat of the identical patch passed all 32 cases in 38 seconds.
 Full integration also passed with 42 tests and 66 subtests in 164 seconds.
-The maintainer owns investigation if this recurs. The final candidate
-has its own results in the table above.
+The maintainer owns investigation if this recurs. The clean `b722af8`
+run passed all 32 cases in 40 seconds.
 
 Early local driver attempts stalled with identical concurrent URLs and a
 selector matching two dialogs. Distinct queries and a scoped selector fixed
