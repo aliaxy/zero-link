@@ -1,7 +1,7 @@
 # M1 · Admin sessions
 
-**Status** — Design agreed against `adddd72`. M1-01 through M1-07 passed local acceptance.
-M1-08 has [candidate results](23-m1-verification.md). Clean revision and hosted checks remain pending.
+**Status** — All eight tasks passed local acceptance. The [clean run at `b722af8`](23-m1-verification.md#clean-revision)
+completed M1-08. M1 remains open pending all seven hosted checks on the PR and the merged `main` push.
 [M0 acceptance](21-m0-verification.md#acceptance-review) established a reproducible backend.
 M1 must demonstrate a working browser session, including what happens when two requests
 try to refresh it and when the owner changes the password during a refresh.
@@ -156,7 +156,7 @@ deployment until the API, SPA, examples and tests agree. New commands below are 
 | [x]  | [M1-05 · Browser](#m1-05-coordinate-browser-sessions)                | 04         | [`918d64c`](#m1-05-local-results)  |
 | [x]  | [M1-06 · Password](#m1-06-add-the-password-dialog)                   | 05         | [`c8117ed`](#m1-06-local-results)  |
 | [x]  | [M1-07 · CI](#m1-07-require-frontend-session-tests)                  | 05, 06     | [`9d8e228`](#m1-07-local-results)  |
-| [ ]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | [Candidate](23-m1-verification.md) |
+| [x]  | [M1-08 · Acceptance](#m1-08-rehearse-cutover-and-verify-the-browser) | 01–07      | [`b722af8`](#m1-08-local-results)  |
 
 Review schema, backfill and recovery before migration work. Follow the
 [repository generation rules](../AGENTS.md#go-and-go-zero-rules). This plan does not
@@ -481,12 +481,18 @@ Keep an earlier failure record with its revision and the corrected result.
 
 #### M1-08 local results
 
-The [verification record](23-m1-verification.md) separates the clean `9d8e228`
-runs from the patches reviewed against `adddd72`. It includes early failures,
-retests, browser evidence, the offline restore and the administration cost
-sample. Repeat the seven jobs, full integration and release rehearsal after
-the reviewed source changes have a clean commit. Keep the task open until
-that revision is recorded.
+**Accepted locally at `b722af8`** — The [clean run](23-m1-verification.md#clean-revision)
+passed all seven local jobs and `make test-integration`. The session suite passed
+120 tests without skips. Isolated E2E passed 20 tests and 12 subtests. Full
+integration passed 42 tests and 66 subtests across three packages.
+
+The [browser pass](23-m1-verification.md#browser-observations) confirmed one
+refresh for two expired reads and no automatic write replay. Offline logout,
+session revocation after a password change and both deadlines passed.
+The [release rehearsal](23-m1-verification.md#release-rehearsal)
+covered upgrade from `adddd72`, rollback, restart and re-upgrade. All four
+retired credential pairs failed after the second upgrade and restart. Docker
+container and volume inventories matched their starting state.
 
 ## Milestone PR
 
@@ -554,9 +560,9 @@ real backend results and manual browser observations separate.
 - [x] [Concurrent refresh at `e11667e`](#m1-03-local-results) yields at most one issuance. Confirmed replay ends only its session.
 - [x] [Login, refresh, logout and password races at `e11667e`](#m1-03-local-results) preserve revocation and owner status.
 - [x] [HTTP verification at `96bd9af`](#m1-04-local-results) covers cookies, origins, legacy rejection and expiry.
-- [x] [Dependency and network failures](23-m1-verification.md#failure-handling) have distinct outcomes on the review candidate.
+- [x] [Dependency and network failures](23-m1-verification.md#failure-handling) had distinct outcomes at `b722af8`.
 - [x] [Ten expired responses at `918d64c`](#m1-05-local-results) caused one refresh, one retry per query and no write retries.
 - [ ] All seven checks pass for a real PR and its main push with verified execution and sanitized reports.
-- [x] [Chrome on the review candidate](23-m1-verification.md#browser-observations) covered recovery, tabs, independent sessions, offline logout and password change.
-- [x] [Candidate upgrade, rollback, restart and re-upgrade](23-m1-verification.md#release-rehearsal) rejected retired credentials.
-- [x] [Operator](11-deployment-design.md#session-cutover) and [developer instructions](10-local-development.md#session-settings) match the candidate. See [follow-up ownership](23-m1-verification.md#review-and-retests).
+- [x] [Chrome at `b722af8`](23-m1-verification.md#browser-observations) covered recovery, tabs, independent sessions, offline logout and password change.
+- [x] [Upgrade, rollback, restart and re-upgrade at `b722af8`](23-m1-verification.md#release-rehearsal) rejected retired credentials.
+- [x] [Operator](11-deployment-design.md#session-cutover) and [developer instructions](10-local-development.md#session-settings) match `b722af8`. See [follow-up ownership](23-m1-verification.md#review-and-retests).
